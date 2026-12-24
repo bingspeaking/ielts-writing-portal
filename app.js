@@ -24,6 +24,8 @@ let writingSeconds = 0;
 let activeSubmissionForGrade = null;
 let staffProfiles = [];
 let assignmentClassesMap = {};
+let studentSubmissionsCache = [];
+let resultsSubmissionsCache = [];
 
 function stripVietnamese(str) {
   return (str || "")
@@ -356,11 +358,13 @@ async function saveSubmission(status) {
 
 async function loadRecentStats() {
   const { data } = await sb.from("submissions").select("*, assignments(title)")
-    .eq("student_id", currentProfile.id).order("updated_at", { ascending: false }).limit(5);
+    .eq("student_id", currentProfile.id).order("updated_at", { ascending: false }).limit(10);
+  studentSubmissionsCache = data || [];
+
   const tbody = document.getElementById("recentTable");
   if (!tbody) return;
   tbody.innerHTML = "";
-  (data || []).forEach((s) => {
+  studentSubmissionsCache.forEach((s) => {
     const pub = s.status === "published";
     const tr = document.createElement("tr");
     tr.innerHTML = `
@@ -371,14 +375,39 @@ async function loadRecentStats() {
       <td>${pub ? (s.final_gra ?? "-") : "-"}</td>
       <td><strong>${pub ? (s.final_overall ?? "-") : "-"}</strong></td>
       <td>${escapeHtml(s.status)}</td>
+      <td><button onclick="openStudentReview('${s.id}')">Xem bài &amp; chấm</button></td>
     `;
     tbody.appendChild(tr);
   });
-  const latestPub = (data || []).find((s) => s.status === "published");
+
+  const latestPub = studentSubmissionsCache.find((s) => s.status === "published");
   document.getElementById("publishedFeedbackBox").innerHTML = latestPub
-    ? `<p><strong>Nhận xét:</strong> ${escapeHtml(latestPub.teacher_feedback || "")}</p>
-       <div style="white-space:pre-line;">${escapeHtml(latestPub.final_upgraded_essay || "")}</div>`
+    ? `<p><strong>Nhận xét:</strong> ${escapeHtml(latestPub.teacher_feedback || "Chưa có nhận xét.")}</p>
+       <div class="essay-box">${escapeHtml(latestPub.final_upgraded_essay || "Chưa có bài nâng cấp.")}</div>`
     : "Chưa có bài được publish.";
+
+  if (latestPub) openStudentReview(latestPub.id);
+}
+
+function openStudentReview(submissionId) {
+  const s = studentSubmissionsCache.find((x) => x.id === submissionId);
+  if (!s) return;
+  const pub = s.status === "published";
+  document.getElementById("studentReviewPanel").classList.remove("hidden");
+  document.getElementById("studentReviewTitle").textContent = `Bài làm: ${s.assignments?.title || ""}`;
+  document.getElementById("studentReviewMeta").textContent =
+    `Trạng thái: ${s.status} | Số từ: ${s.word_count ?? 0} | Thời gian viết: ${formatDuration(s.writing_seconds)} | Overall: ${pub ? (s.final_overall ?? "-") : "-"}`;
+  document.getElementById("studentReviewEssay").textContent = s.content || "(Trống)";
+  document.getElementById("studentReviewFeedback").textContent = pub
+    ? (s.teacher_feedback || "Không có nhận xét.")
+    : "Bài chưa được Publish nên chưa hiển thị nhận xét.";
+  document.getElementById("studentReviewUpgraded").textContent = pub
+    ? (s.final_upgraded_essay || "Không có bài nâng cấp.")
+    : "Bài chưa được Publish.";
+}
+
+function closeStudentReview() {
+  document.getElementById("studentReviewPanel").classList.add("hidden");
 }
 
 async function uploadTask1Image(file) {
@@ -597,12 +626,13 @@ async function loadAssignmentResults() {
   tbody.innerHTML = "";
   if (error) return;
 
-  const list = data || [];
-  const scores = list.map((x) => x.final_overall).filter((n) => typeof n === "number");
+  resultsSubmissionsCache = data || [];
+  const scores = resultsSubmissionsCache.map((x) => x.final_overall).filter((n) => typeof n === "number");
   const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "-";
-  document.getElementById("resultsSummary").textContent = `Tổng bài: ${list.length} | Đã có điểm: ${scores.length} | Điểm TB: ${avg}`;
+  document.getElementById("resultsSummary").textContent =
+    `Tổng bài: ${resultsSubmissionsCache.length} | Đã có điểm: ${scores.length} | Điểm TB: ${avg}`;
 
-  list.forEach((s) => {
+  resultsSubmissionsCache.forEach((s) => {
     const attempt = s.attempt_number || 1;
     const prevInfo = attempt >= 2
       ? `${s.first_attempt_submitted_at ? new Date(s.first_attempt_submitted_at).toLocaleDateString("vi-VN") : "-"} / ${s.first_attempt_score ?? "-"}`
@@ -618,9 +648,28 @@ async function loadAssignmentResults() {
       <td>${formatDuration(s.writing_seconds)}</td>
       <td>${escapeHtml(prevInfo)}</td>
       <td>${escapeHtml(s.status)}</td>
+      <td><button onclick="openStaffReview('${s.id}')">Xem bài &amp; chấm</button></td>
     `;
     tbody.appendChild(tr);
   });
+}
+
+function openStaffReview(submissionId) {
+  const s = resultsSubmissionsCache.find((x) => x.id === submissionId);
+  if (!s) return;
+  document.getElementById("staffReviewPanel").classList.remove("hidden");
+  document.getElementById("staffReviewTitle").textContent =
+    `${s.profiles?.display_name || s.profiles?.username || ""} (${s.classes?.name || "-"})`;
+  document.getElementById("staffReviewMeta").textContent =
+    `Lần ${s.attempt_number || 1} | Trạng thái: ${s.status} | Số từ: ${s.word_count ?? 0} | Thời gian viết: ${formatDuration(s.writing_seconds)} | Chuyển tab: ${s.tab_switch_count ?? 0} (${s.tab_away_seconds ?? 0}s)`;
+  document.getElementById("staffReviewEssay").textContent = s.content || "(Trống)";
+  document.getElementById("staffReviewGrade").textContent =
+    `Overall: ${s.final_overall ?? "-"} (TR: ${s.final_tr ?? "-"}, CC: ${s.final_cc ?? "-"}, LR: ${s.final_lr ?? "-"}, GRA: ${s.final_gra ?? "-"})\nNhận xét: ${s.teacher_feedback || "Chưa có nhận xét."}`;
+  document.getElementById("staffReviewUpgraded").textContent = s.final_upgraded_essay || "Chưa có bài nâng cấp.";
+}
+
+function closeStaffReview() {
+  document.getElementById("staffReviewPanel").classList.add("hidden");
 }
 
 async function addClass() {
