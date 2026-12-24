@@ -4,8 +4,36 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cô Bình — IELTS Writing Portal</title>
-  <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f6f7fb; color: #1f2937; }
+    .topbar { background: #111827; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { font-weight: 700; }
+    .user-bar, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .badge { background: #1f2937; border: 1px solid #374151; padding: 5px 10px; border-radius: 999px; font-size: 13px; }
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 16px; }
+    .auth-card { max-width: 520px; margin: 32px auto; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tabs button { padding: 8px 14px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; cursor: pointer; }
+    .tabs button.active { background: #111827; color: #fff; border-color: #111827; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    label { display: block; font-weight: 500; }
+    textarea, input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 6px; font-family: inherit; }
+    textarea { min-height: 120px; line-height: 1.6; font-size: 15px; }
+    #essayInput { min-height: 360px; }
+    button { padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+    button.primary { background: #2563eb; color: #fff; border: none; padding: 9px 14px; }
+    button.success { background: #059669; color: #fff; border: none; padding: 9px 14px; }
+    button.danger, .btn-danger { background: #dc2626; color: #fff; border: none; padding: 7px 12px; }
+    .btn-secondary { background: #374151; color: #fff; border: none; padding: 7px 12px; }
+    .muted { color: #6b7280; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 14px; }
+    .hidden { display: none !important; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +46,6 @@
   </header>
 
   <main class="container">
-    <!-- AUTH -->
     <section id="authSection" class="card auth-card">
       <div class="tabs">
         <button id="tabLogin" class="active" onclick="switchAuthTab('login')">Đăng nhập</button>
@@ -28,7 +55,7 @@
       <div id="loginForm">
         <label for="loginUsername">Username (không dấu)</label>
         <input id="loginUsername" type="text" placeholder="VD: IELTS K10-1_Nguyen Van An hoặc admin_1" autocomplete="username" />
-        <label style="display:block;margin-top:10px;" for="loginPassword">Mật khẩu</label>
+        <label style="margin-top:10px;" for="loginPassword">Mật khẩu</label>
         <input id="loginPassword" type="password" autocomplete="current-password" />
         <button class="primary" style="margin-top:14px;" onclick="login()">Đăng nhập</button>
       </div>
@@ -37,14 +64,14 @@
         <label for="regClass">Chọn lớp</label>
         <select id="regClass"></select>
 
-        <label style="display:block;margin-top:10px;" for="regFullName">Họ và tên (có dấu tiếng Việt)</label>
+        <label style="margin-top:10px;" for="regFullName">Họ và tên (có dấu tiếng Việt)</label>
         <input id="regFullName" type="text" placeholder="VD: Nguyễn Văn An" oninput="previewUsername()" />
         <p class="muted">Username tự tạo (không dấu): <strong id="regUsernamePreview">-</strong></p>
 
         <label for="regPassword">Mật khẩu</label>
         <input id="regPassword" type="password" autocomplete="new-password" />
 
-        <label style="display:block;margin-top:10px;" for="regPasswordConfirm">Nhập lại mật khẩu</label>
+        <label style="margin-top:10px;" for="regPasswordConfirm">Nhập lại mật khẩu</label>
         <input id="regPasswordConfirm" type="password" autocomplete="new-password" oninput="checkPasswordMatch()" />
         <small id="regPasswordMatchMsg" style="display:block;margin-top:4px;"></small>
 
@@ -54,7 +81,6 @@
       <p id="authMsg" class="muted"></p>
     </section>
 
-    <!-- APP -->
     <section id="appSection" class="hidden">
       <div class="tabs card">
         <button id="navWriting" class="active" onclick="switchNav('writing')">Làm bài Writing</button>
@@ -63,7 +89,6 @@
         <button id="navAdmin" class="hidden" onclick="switchNav('admin')">Quản trị Admin</button>
       </div>
 
-      <!-- WRITING SPLIT VIEW (STUDENT) -->
       <div id="viewWriting" class="split">
         <div class="card">
           <label for="assignmentSelect">Chọn đề được giao</label>
@@ -92,7 +117,6 @@
         </div>
       </div>
 
-      <!-- STATS & FEEDBACK (STUDENT) -->
       <div id="viewStats" class="card hidden">
         <h3>Kết quả của bạn (chỉ hiện bài đã Publish)</h3>
         <table>
@@ -107,7 +131,6 @@
         <div id="publishedFeedbackBox" class="muted">Chưa có bài được publish.</div>
       </div>
 
-      <!-- STAFF: ASSIGN & GRADE -->
       <div id="viewStaff" class="card hidden">
         <h3>Giao đề Writing theo lớp</h3>
         <div class="split">
@@ -124,10 +147,10 @@
               <img id="newImagePreview" class="hidden" alt="Xem trước ảnh" style="max-width:100%;max-height:220px;border-radius:8px;margin-top:8px;border:1px solid #e5e7eb;" />
             </div>
 
-            <label style="display:block;margin-top:10px;" for="newTitle">Tiêu đề</label>
+            <label style="margin-top:10px;" for="newTitle">Tiêu đề</label>
             <input id="newTitle" type="text" placeholder="VD: Task 1 - Line Graph Exports" />
 
-            <label style="display:block;margin-top:10px;" for="newPrompt">Đề bài</label>
+            <label style="margin-top:10px;" for="newPrompt">Đề bài</label>
             <textarea id="newPrompt" rows="5"></textarea>
           </div>
 
@@ -135,10 +158,10 @@
             <label for="newHints">Gợi ý</label>
             <textarea id="newHints" rows="3"></textarea>
 
-            <label style="display:block;margin-top:10px;" for="newReq">Yêu cầu</label>
+            <label style="margin-top:10px;" for="newReq">Yêu cầu</label>
             <textarea id="newReq" rows="3"></textarea>
 
-            <label style="display:block;margin-top:10px;" for="newClasses">Giao cho các lớp (giữ Ctrl/Cmd để chọn nhiều)</label>
+            <label style="margin-top:10px;" for="newClasses">Giao cho các lớp (giữ Ctrl/Cmd để chọn nhiều)</label>
             <select id="newClasses" multiple size="5"></select>
 
             <button class="primary" style="margin-top:12px;" onclick="createAssignment()">Lưu &amp; Giao bài</button>
@@ -146,7 +169,6 @@
         </div>
       </div>
 
-      <!-- ADMIN -->
       <div id="viewAdmin" class="card hidden">
         <h3>Quản lý lớp &amp; duyệt tài khoản</h3>
         <div class="row" style="margin-bottom:14px;">
