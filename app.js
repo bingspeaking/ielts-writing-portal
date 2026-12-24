@@ -218,4 +218,163 @@ async function loadSelectedAssignment() {
   document.getElementById("assignTitle").textContent = a.title;
   document.getElementById("assignPrompt").textContent = a.prompt;
   document.getElementById("assignHints").textContent = a.hints || "Không có";
-  document.getElementById("assignReq").textContent = a.requirements || "Không có
+  document.getElementById("assignReq").textContent = a.requirements || "Không có";
+
+  if (currentProfile?.class_id) {
+    const { data: stats } = await sb.rpc("get_class_stats", {
+      p_assignment_id: a.id,
+      p_class_id: currentProfile.class_id
+    });
+    const row = stats?.[0];
+    document.getElementById("classStatsBox").textContent = row && row.total_graded > 0
+      ? `TB: ${row.avg_score} | Cao nhất: ${row.max_score} | Thấp nhất: ${row.min_score} (${row.total_graded} bài đã publish)`
+      : "Chưa có thống kê lớp cho đề này.";
+  }
+}
+
+async function saveSubmission(status) {
+  const assignmentId = document.getElementById("assignmentSelect").value;
+  const content = document.getElementById("essayInput").value;
+  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+
+  const { error } = await sb.from("submissions").upsert({
+    assignment_id: assignmentId,
+    student_id: currentProfile.id,
+    class_id: currentProfile.class_id,
+    content,
+    word_count: wordCount,
+    status,
+    tab_switch_count: tabSwitchCount,
+    tab_away_seconds: tabAwaySeconds,
+    submitted_at: status === "submitted" ? new Date().toISOString() : null,
+    updated_at: new Date().toISOString()
+  }, { onConflict: "assignment_id,student_id" });
+
+  document.getElementById("subStatus").textContent = error
+    ? "Lỗi: " + error.message
+    : status === "submitted" ? "Đã nộp bài!" : "Đã lưu nháp.";
+
+  await loadRecentStats();
+  if (status === "submitted") switchNav("stats");
+}
+
+async function loadRecentStats() {
+  const { data } = await sb
+    .from("submissions")
+    .select("*, assignments(title)")
+    .eq("student_id", currentProfile.id)
+    .order("updated_at", { ascending: false })
+    .limit(5);
+
+  const tbody = document.getElementById("recentTable");
+  tbody.innerHTML = "";
+  (data || []).forEach((s) => {
+    const pub = s.status === "published";
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(s.assignments?.title || "")}</td>
+      <td>${pub ? (s.final_tr ?? "-") : "-"}</td>
+      <td>${pub ? (s.final_cc ?? "-") : "-"}</td>
+      <td>${pub ? (s.final_lr ?? "-") : "-"}</td>
+      <td>${pub ? (s.final_gra ?? "-") : "-"}</td>
+      <td><strong>${pub ? (s.final_overall ?? "-") : "-"}</strong></td>
+      <td>${escapeHtml(s.status)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const latestPub = (data || []).find((s) => s.status === "published");
+  document.getElementById("publishedFeedbackBox").innerHTML = latestPub
+    ? `<p><strong>Nhận xét:</strong> ${escapeHtml(latestPub.teacher_feedback || "")}</p>
+       <p><strong>Điểm tiến bộ:</strong> ${escapeHtml(latestPub.strengths || "")} | <strong>Điểm yếu tồn tại:</strong> ${escapeHtml(latestPub.weaknesses || "")}</p>
+       <div style="white-space:pre-line;">${escapeHtml(latestPub.final_upgraded_essay || "")}</div>`
+    : "Chưa có bài được publish.";
+}
+
+async function createAssignment() {
+  const taskType = document.getElementById("newTaskType").value;
+  const title = document.getElementById("newTitle").value.trim();
+  const prompt = document.getElementById("newPrompt").value.trim();
+  const hints = document.getElementById("newHints").value.trim();
+  const requirements = document.getElementById("newReq").value.trim();
+  const selectedClasses = [...document.getElementById("newClasses").selectedOptions].map((o) => o.value);
+
+  const { data, error } = await sb.from("assignments").insert({
+    skill: "writing",
+    task_type: taskType,
+    title,
+    prompt,
+    hints,
+    requirements,
+    created_by: currentProfile.id
+  }).select().single();
+  if (error) return alert("Lỗi tạo đề: " + error.message);
+
+  if (selectedClasses.length) {
+    await sb.from("assignment_classes").insert(
+      selectedClasses.map((class_id) => ({ assignment_id: data.id, class_id }))
+    );
+  }
+  alert("Đã giao bài!");
+  await loadAssignments();
+}
+
+async function addClass() {
+  const name = document.getElementById("newClassName").value.trim();
+  if (!name) return;
+  const { error } = await sb.from("classes").insert({ name });
+  if (error) return alert(error.message);
+  document.getElementById("newClassName").value = "";
+  await initClasses();
+  alert("Đã thêm lớp!");
+}
+
+async function loadProfiles() {
+  const { data } = await sb
+    .from("profiles")
+    .select("*, classes(name)")
+    .order("created_at", { ascending: false });
+
+  const tbody = document.getElementById("profilesTable");
+  tbody.innerHTML = "";
+  (data || []).forEach((p) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(p.username)}</td>
+      <td>${escapeHtml(p.display_name)}</td>
+      <td>${escapeHtml(p.role)}</td>
+      <td>${escapeHtml(p.classes?.name || "-")}</td>
+      <td>${escapeHtml(p.status)}</td>
+      <td>
+        ${p.status === "pending" ? `<button onclick="setProfileStatus('${p.id}','approved')">Duyệt</button>` : ""}
+        <button class="danger" onclick="alert('Sẽ nối Edge Function admin-user-ops ở bước sau')">Reset/Xóa</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function setProfileStatus(id, status) {
+  await sb.from("profiles").update({ status }).eq("id", id);
+  await loadProfiles();
+}
+
+async function openPasswordModal() {
+  const nextPw = prompt("Nhập mật khẩu mới (ít nhất 6 ký tự):");
+  if (!nextPw || nextPw.length < 6) return;
+  const { error } = await sb.auth.updateUser({ password: nextPw });
+  alert(error ? "Lỗi: " + error.message : "Đã đổi mật khẩu thành công.");
+}
+
+async function signOut() {
+  await sb.auth.signOut();
+  location.reload();
+}
+
+function setAuthMsg(msg) {
+  const el = document.getElementById("authMsg");
+  if (el) el.textContent = msg;
+}
+
+initClasses();
+loadSession();
