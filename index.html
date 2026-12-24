@@ -12,7 +12,7 @@
     .brand { font-weight: 700; }
     .user-bar, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .badge { background: #1f2937; border: 1px solid #374151; padding: 5px 10px; border-radius: 999px; font-size: 13px; }
-    .container { max-width: 1320px; margin: 20px auto; padding: 0 16px; }
+    .container { max-width: 1340px; margin: 20px auto; padding: 0 16px; }
     .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 16px; }
     .auth-card { max-width: 520px; margin: 32px auto; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -23,7 +23,7 @@
     textarea, input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 6px; font-family: inherit; }
     textarea { min-height: 110px; line-height: 1.6; font-size: 15px; }
     #essayInput { min-height: 360px; }
-    button { padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+    button { padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
     button.primary { background: #2563eb; color: #fff; border: none; padding: 9px 14px; }
     button.success { background: #059669; color: #fff; border: none; padding: 9px 14px; }
     button.danger, .btn-danger { background: #dc2626; color: #fff; border: none; padding: 7px 12px; }
@@ -31,6 +31,7 @@
     .muted { color: #6b7280; font-size: 13px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 13px; vertical-align: top; }
+    .essay-box { white-space: pre-line; background: #f9fafb; padding: 14px; border-radius: 8px; border: 1px solid #e5e7eb; line-height: 1.65; }
     .hidden { display: none !important; }
     @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
   </style>
@@ -123,17 +124,38 @@
         </div>
       </div>
 
-      <!-- STUDENT: STATS -->
+      <!-- STUDENT: STATS & REVIEW OWN ESSAY -->
       <div id="viewStats" class="card hidden">
         <h3>Kết quả của bạn (chỉ hiện bài đã Publish)</h3>
         <table>
           <thead>
             <tr>
-              <th>Đề bài</th><th>TR</th><th>CC</th><th>LR</th><th>GRA</th><th>Overall</th><th>Trạng thái</th>
+              <th>Đề bài</th><th>TR</th><th>CC</th><th>LR</th><th>GRA</th><th>Overall</th><th>Trạng thái</th><th>Xem lại</th>
             </tr>
           </thead>
           <tbody id="recentTable"></tbody>
         </table>
+
+        <div id="studentReviewPanel" class="card hidden" style="margin-top:18px;background:#f9fafb;">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h4 id="studentReviewTitle" style="margin:0;">Chi tiết bài làm &amp; nhận xét</h4>
+            <button onclick="closeStudentReview()">Đóng</button>
+          </div>
+          <p id="studentReviewMeta" class="muted"></p>
+          <div class="split">
+            <div>
+              <label>Bài viết của bạn</label>
+              <div id="studentReviewEssay" class="essay-box"></div>
+            </div>
+            <div>
+              <label>Nhận xét của giáo viên</label>
+              <div id="studentReviewFeedback" class="essay-box" style="margin-bottom:10px;"></div>
+              <label>Bài nâng cấp (final)</label>
+              <div id="studentReviewUpgraded" class="essay-box"></div>
+            </div>
+          </div>
+        </div>
+
         <h4 style="margin-top:18px;">Nhận xét &amp; bài nâng cấp mới nhất</h4>
         <div id="publishedFeedbackBox" class="muted">Chưa có bài được publish.</div>
       </div>
@@ -209,7 +231,7 @@
         <div id="graderPanel" class="card hidden" style="margin-top:16px;background:#f9fafb;">
           <h4 id="graderTitle">Chấm bài</h4>
           <p id="graderMeta" class="muted"></p>
-          <div id="graderEssay" style="white-space:pre-line;background:#fff;padding:12px;border-radius:8px;border:1px solid #e5e7eb;margin-bottom:12px;"></div>
+          <div id="graderEssay" class="essay-box" style="margin-bottom:12px;"></div>
           <div class="split">
             <div>
               <label>TR</label><input id="gradeTR" type="number" step="0.5" min="0" max="9" />
@@ -266,7 +288,7 @@
         </table>
       </div>
 
-      <!-- STAFF: RESULTS BY ASSIGNMENT & CLASS -->
+      <!-- STAFF: RESULTS BY ASSIGNMENT & CLASS + REVIEW -->
       <div id="viewResults" class="card hidden">
         <h3>Thống kê tất cả học sinh theo đề &amp; chia theo lớp</h3>
         <div class="row" style="margin-bottom:12px;">
@@ -281,11 +303,31 @@
             <tr>
               <th>Lớp</th><th>Học sinh</th><th>Lần</th><th>Điểm (Overall)</th>
               <th>TR / CC / LR / GRA</th><th>Số từ</th><th>Thời gian viết</th>
-              <th>Lần 1 (Ngày &amp; Điểm)</th><th>Trạng thái</th>
+              <th>Lần 1 (Ngày &amp; Điểm)</th><th>Trạng thái</th><th>Xem bài &amp; chấm</th>
             </tr>
           </thead>
           <tbody id="resultsTable"></tbody>
         </table>
+
+        <div id="staffReviewPanel" class="card hidden" style="margin-top:16px;background:#f9fafb;">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h4 id="staffReviewTitle" style="margin:0;">Bài làm &amp; phần đã chấm</h4>
+            <button onclick="closeStaffReview()">Đóng</button>
+          </div>
+          <p id="staffReviewMeta" class="muted"></p>
+          <div class="split">
+            <div>
+              <label>Bài học sinh đã làm</label>
+              <div id="staffReviewEssay" class="essay-box"></div>
+            </div>
+            <div>
+              <label>Điểm &amp; nhận xét đã chấm</label>
+              <div id="staffReviewGrade" class="essay-box" style="margin-bottom:10px;"></div>
+              <label>Bài nâng cấp (final)</label>
+              <div id="staffReviewUpgraded" class="essay-box"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- ADMIN -->
