@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cô Bình - IELTS Writing Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f6f7fb; color: #1f2937; }
+    header { background: #111827; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; }
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 16px; }
+    .tabs button { padding: 8px 14px; margin-right: 8px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; cursor: pointer; }
+    .tabs button.active { background: #111827; color: #fff; border-color: #111827; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    textarea, input, select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 6px; }
+    textarea { min-height: 360px; line-height: 1.6; font-size: 15px; }
+    button.primary { background: #2563eb; color: #fff; border: none; padding: 9px 14px; border-radius: 8px; cursor: pointer; }
+    button.danger { background: #dc2626; color: #fff; border: none; padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .muted { color: #6b7280; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 14px; }
+    .hidden { display: none; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Cô Bình — IELTS Writing Portal</strong></div>
+    <div id="userBar" class="row hidden">
+      <span id="displayNameBadge"></span>
+      <button onclick="openPasswordModal()">Đổi mật khẩu</button>
+      <button onclick="signOut()">Đăng xuất</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- AUTH -->
+    <section id="authSection" class="card" style="max-width:520px;margin:32px auto;">
+      <div class="tabs" style="margin-bottom:14px;">
+        <button id="tabLogin" class="active" onclick="switchAuthTab('login')">Đăng nhập</button>
+        <button id="tabRegister" onclick="switchAuthTab('register')">Đăng ký (Học sinh)</button>
+      </div>
+
+      <div id="loginForm">
+        <label>Username (không dấu)</label>
+        <input id="loginUsername" placeholder="VD: admin_1 hoặc IELTS K10-1_Nguyen Van An" />
+        <label style="display:block;margin-top:10px;">Mật khẩu</label>
+        <input id="loginPassword" type="password" />
+        <button class="primary" style="margin-top:14px;" onclick="login()">Đăng nhập</button>
+      </div>
+
+      <div id="registerForm" class="hidden">
+        <label>Chọn lớp</label>
+        <select id="regClass"></select>
+        <label style="display:block;margin-top:10px;">Họ và tên (có dấu tiếng Việt)</label>
+        <input id="regFullName" placeholder="VD: Nguyễn Văn An" oninput="previewUsername()" />
+        <p class="muted">Username tự tạo (không dấu): <strong id="regUsernamePreview">-</strong></p>
+        <label>Mật khẩu</label>
+        <input id="regPassword" type="password" />
+        <button class="primary" style="margin-top:14px;" onclick="registerStudent()">Gửi yêu cầu đăng ký</button>
+      </div>
+      <p id="authMsg" class="muted"></p>
+    </section>
+
+    <!-- APP -->
+    <section id="appSection" class="hidden">
+      <div class="tabs card">
+        <button id="navWriting" class="active" onclick="switchNav('writing')">Làm bài Writing</button>
+        <button id="navStats" onclick="switchNav('stats')">Thống kê & Kết quả</button>
+        <button id="navStaff" class="hidden" onclick="switchNav('staff')">Giao đề & Chấm bài</button>
+        <button id="navAdmin" class="hidden" onclick="switchNav('admin')">Quản trị Admin</button>
+      </div>
+
+      <!-- WRITING SPLIT VIEW -->
+      <div id="viewWriting" class="split">
+        <div class="card">
+          <label>Chọn đề được giao</label>
+          <select id="assignmentSelect" onchange="loadSelectedAssignment()"></select>
+          <h3 id="assignTitle" style="margin-top:14px;"></h3>
+          <p id="assignPrompt" style="white-space:pre-line;"></p>
+          <p class="muted"><strong>Gợi ý:</strong> <span id="assignHints"></span></p>
+          <p class="muted"><strong>Yêu cầu:</strong> <span id="assignReq"></span></p>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <span class="muted">Số từ: <strong id="wordCount">0</strong></span>
+            <span class="muted">Chuyển tab: <strong id="tabCount">0</strong> lần (<strong id="tabSeconds">0</strong>s)</span>
+          </div>
+          <textarea id="essayInput" placeholder="Nhập bài viết IELTS của bạn tại đây..." oninput="updateWordCount()"></textarea>
+          <div class="row" style="margin-top:12px;">
+            <button class="primary" onclick="saveSubmission('draft')">Lưu nháp</button>
+            <button class="primary" style="background:#059669;" onclick="saveSubmission('submitted')">Nộp bài</button>
+            <span id="subStatus" class="muted"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- STATS & PUBLISHED RESULT -->
+      <div id="viewStats" class="card hidden">
+        <h3>5 bài viết gần nhất của bạn</h3>
+        <table>
+          <thead>
+            <tr><th>Đề bài</th><th>TR</th><th>CC</th><th>LR</th><th>GRA</th><th>Overall</th><th>Trạng thái</th></tr>
+          </thead>
+          <tbody id="recentTable"></tbody>
+        </table>
+
+        <h3 style="margin-top:20px;">Thống kê lớp (ẩn danh)</h3>
+        <div id="classStatsBox" class="row muted">Chọn một bài ở tab Làm bài để xem thống kê lớp.</div>
+
+        <h3 style="margin-top:20px;">Bài nâng cấp & Nhận xét (sau khi cô Publish)</h3>
+        <div id="publishedFeedbackBox" class="muted">Chưa có bài được publish.</div>
+      </div>
+
+      <!-- STAFF: ASSIGN & REVIEW AI DRAFT -->
+      <div id="viewStaff" class="card hidden">
+        <h3>Giao đề Writing theo lớp</h3>
+        <div class="split">
+          <div>
+            <label>Loại bài</label>
+            <select id="newTaskType"><option value="task2">Task 2</option><option value="task1">Task 1</option></select>
+            <label style="display:block;margin-top:8px;">Tiêu đề</label>
+            <input id="newTitle" />
+            <label style="display:block;margin-top:8px;">Đề bài</label>
+            <textarea id="newPrompt" style="min-height:110px;"></textarea>
+          </div>
+          <div>
+            <label>Gợi ý</label>
+            <textarea id="newHints" style="min-height:70px;"></textarea>
+            <label style="display:block;margin-top:8px;">Yêu cầu</label>
+            <textarea id="newReq" style="min-height:70px;"></textarea>
+            <label style="display:block;margin-top:8px;">Giao cho các lớp (giữ Ctrl/Cmd để chọn nhiều)</label>
+            <select id="newClasses" multiple style="height:110px;"></select>
+            <button class="primary" style="margin-top:10px;" onclick="createAssignment()">Lưu & Giao bài</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN: CLASSES & ACCOUNTS -->
+      <div id="viewAdmin" class="card hidden">
+        <h3>Thêm lớp học mới</h3>
+        <div class="row">
+          <input id="newClassName" placeholder="VD: IELTS K10-5" style="max-width:260px;" />
+          <button class="primary" onclick="addClass()">Thêm lớp</button>
+        </div>
+
+        <h3 style="margin-top:20px;">Danh sách tài khoản (Duyệt / Reset mật khẩu / Xóa)</h3>
+        <table>
+          <thead>
+            <tr><th>Username</th><th>Họ tên</th><th>Vai trò</th><th>Lớp</th><th>Trạng thái</th><th>Thao tác</th></tr>
+          </thead>
+          <tbody id="profilesTable"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
