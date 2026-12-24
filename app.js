@@ -393,6 +393,7 @@ function openStudentReview(submissionId) {
   const s = studentSubmissionsCache.find((x) => x.id === submissionId);
   if (!s) return;
   const pub = s.status === "published";
+  const sample = s.ai_draft?.sample_essay || "";
   document.getElementById("studentReviewPanel").classList.remove("hidden");
   document.getElementById("studentReviewTitle").textContent = `Bài làm: ${s.assignments?.title || ""}`;
   document.getElementById("studentReviewMeta").textContent =
@@ -403,6 +404,9 @@ function openStudentReview(submissionId) {
     : "Bài chưa được Publish nên chưa hiển thị nhận xét.";
   document.getElementById("studentReviewUpgraded").textContent = pub
     ? (s.final_upgraded_essay || "Không có bài nâng cấp.")
+    : "Bài chưa được Publish.";
+  document.getElementById("studentReviewSample").textContent = pub
+    ? (sample || "Không có bài mẫu.")
     : "Bài chưa được Publish.";
 }
 
@@ -483,7 +487,7 @@ async function loadStaffContext() {
 async function loadGradingQueue() {
   const filter = document.getElementById("queueFilterStatus")?.value || "active";
   let query = sb.from("submissions")
-    .select("*, assignments(title, task_type, subtype), profiles!submissions_student_id_fkey(display_name, username), classes(name)")
+    .select("*, assignments(title, task_type, subtype, prompt), profiles!submissions_student_id_fkey(display_name, username), classes(name)")
     .order("submitted_at", { ascending: false, nullsFirst: false });
 
   if (filter === "active") query = query.in("status", ["submitted", "grading"]);
@@ -527,6 +531,94 @@ async function assignGrader(submissionId, graderId) {
   else await loadGradingQueue();
 }
 
+function calcOverallInput() {
+  const nums = ["gradeTR", "gradeCC", "gradeLR", "gradeGRA"].map((id) => parseFloat(document.getElementById(id)?.value));
+  const valid = nums.filter((n) => !Number.isNaN(n));
+  const overall = valid.length === 4 ? Math.round((valid.reduce((a, b) => a + b, 0) / 4) * 2) / 2 : null;
+  const el = document.getElementById("gradeOverallPreview");
+  if (el) el.textContent = overall ?? "-";
+  return overall;
+}
+
+function buildHighlightedHtml(essayText, errors = []) {
+  let html = escapeHtml(essayText || "");
+  (errors || []).forEach((err) => {
+    if (!err?.original) return;
+    const safeOrig = escapeHtml(err.original);
+    const bg = err.type === "spelling" ? "#fee2e2" : "#fef3c7";
+    const border = err.type === "spelling" ? "#ef4444" : "#f59e0b";
+    html = html.replace(
+      safeOrig,
+      `<mark style="background:${bg};border-bottom:2px solid ${border};padding:0 2px;" title="${escapeHtml(err.note || "")}">${safeOrig}</mark>`
+    );
+  });
+  return html;
+}
+
+function renderAiErrors(errors = []) {
+  const el = document.getElementById("aiErrorList");
+  if (!el) return;
+  el.innerHTML = (errors || []).length
+    ? errors.map((e) =>
+        `<div style="margin-bottom:8px;">
+          <strong>[${escapeHtml(e.type || "lỗi")}]</strong>
+          <span style="text-decoration:line-through;color:#b91c1c;">${escapeHtml(e.original || "")}</span>
+          → <strong style="color:#15803d;">${escapeHtml(e.suggestion || "")}</strong>
+          <div class="muted">${escapeHtml(e.note || "")}</div>
+        </div>`
+      ).join("")
+    : '<span class="muted">Chưa có lỗi nổi bật hoặc chưa chạy AI.</span>';
+}
+
+function applyAiDraftToForm(draft, s) {
+  document.getElementById("gradeTR").value = s.final_tr ?? draft.tr ?? "";
+  document.getElementById("gradeCC").value = s.final_cc ?? draft.cc ?? "";
+  document.getElementById("gradeLR").value = s.final_lr ?? draft.lr ?? "";
+  document.getElementById("gradeGRA").value = s.final_gra ?? draft.gra ?? "";
+  calcOverallInput();
+  document.getElementById("gradeFeedback").value = s.teacher_feedback || draft.feedback || "";
+  document.getElementById("gradeUpgraded").value = s.final_upgraded_essay || draft.upgraded_essay || "";
+  document.getElementById("gradeSample").value = draft.sample_essay || "";
+  document.getElementById("graderEssay").innerHTML = buildHighlightedHtml(s.content || "", draft.errors || []);
+  renderAiErrors(draft.errors || []);
+}
+
+async function runAiAutoGrade(force = false) {
+  if (!activeSubmissionForGrade) return;
+  const s = activeSubmissionForGrade;
+  const statusEl = document.getElementById("aiGradeStatus");
+
+  if (!force && s.ai_draft) {
+    applyAiDraftToForm(s.ai_draft, s);
+    if (statusEl) statusEl.textContent = "Đã tải bản nháp AI.";
+    return;
+  }
+
+  if (statusEl) statusEl.textContent = "Đang cho AI chấm...";
+  try {
+    const res = await fetch("/api/grade-writing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: s.assignments?.title || "",
+        taskType: s.assignments?.task_type || "task1",
+        subtype: s.assignments?.subtype || "",
+        prompt: s.assignments?.prompt || "",
+        essay: s.content || ""
+      })
+    });
+    const draft = await res.json();
+    if (!res.ok || draft.error) throw new Error(draft.error || "Lỗi gọi AI");
+
+    s.ai_draft = draft;
+    await sb.from("submissions").update({ ai_draft: draft }).eq("id", s.id);
+    applyAiDraftToForm(draft, s);
+    if (statusEl) statusEl.textContent = "AI đã chấm xong — cô có thể chỉnh sửa.";
+  } catch (err) {
+    if (statusEl) statusEl.textContent = "Lỗi AI: " + err.message;
+  }
+}
+
 function openGrader(submissionId) {
   const s = (window.__queueCache || []).find((x) => x.id === submissionId);
   if (!s) return;
@@ -540,8 +632,12 @@ function openGrader(submissionId) {
   document.getElementById("gradeCC").value = s.final_cc ?? "";
   document.getElementById("gradeLR").value = s.final_lr ?? "";
   document.getElementById("gradeGRA").value = s.final_gra ?? "";
+  calcOverallInput();
   document.getElementById("gradeFeedback").value = s.teacher_feedback || "";
   document.getElementById("gradeUpgraded").value = s.final_upgraded_essay || "";
+  document.getElementById("gradeSample").value = s.ai_draft?.sample_essay || "";
+  renderAiErrors(s.ai_draft?.errors || []);
+  runAiAutoGrade(false);
 }
 
 function closeGrader() {
@@ -555,6 +651,11 @@ async function saveGrade(publish) {
   const valid = nums.filter((n) => !Number.isNaN(n));
   const overall = valid.length === 4 ? Math.round((valid.reduce((a, b) => a + b, 0) / 4) * 2) / 2 : null;
 
+  const updatedDraft = {
+    ...(activeSubmissionForGrade.ai_draft || {}),
+    sample_essay: document.getElementById("gradeSample").value
+  };
+
   const { error } = await sb.from("submissions").update({
     final_tr: Number.isNaN(nums[0]) ? null : nums[0],
     final_cc: Number.isNaN(nums[1]) ? null : nums[1],
@@ -563,6 +664,7 @@ async function saveGrade(publish) {
     final_overall: overall,
     teacher_feedback: document.getElementById("gradeFeedback").value.trim(),
     final_upgraded_essay: document.getElementById("gradeUpgraded").value,
+    ai_draft: updatedDraft,
     status: publish ? "published" : "grading",
     published_at: publish ? new Date().toISOString() : null
   }).eq("id", activeSubmissionForGrade.id);
@@ -662,10 +764,11 @@ function openStaffReview(submissionId) {
     `${s.profiles?.display_name || s.profiles?.username || ""} (${s.classes?.name || "-"})`;
   document.getElementById("staffReviewMeta").textContent =
     `Lần ${s.attempt_number || 1} | Trạng thái: ${s.status} | Số từ: ${s.word_count ?? 0} | Thời gian viết: ${formatDuration(s.writing_seconds)} | Chuyển tab: ${s.tab_switch_count ?? 0} (${s.tab_away_seconds ?? 0}s)`;
-  document.getElementById("staffReviewEssay").textContent = s.content || "(Trống)";
+  document.getElementById("staffReviewEssay").innerHTML = buildHighlightedHtml(s.content || "(Trống)", s.ai_draft?.errors || []);
   document.getElementById("staffReviewGrade").textContent =
     `Overall: ${s.final_overall ?? "-"} (TR: ${s.final_tr ?? "-"}, CC: ${s.final_cc ?? "-"}, LR: ${s.final_lr ?? "-"}, GRA: ${s.final_gra ?? "-"})\nNhận xét: ${s.teacher_feedback || "Chưa có nhận xét."}`;
   document.getElementById("staffReviewUpgraded").textContent = s.final_upgraded_essay || "Chưa có bài nâng cấp.";
+  document.getElementById("staffReviewSample").textContent = s.ai_draft?.sample_essay || "Chưa có bài mẫu.";
 }
 
 function closeStaffReview() {
