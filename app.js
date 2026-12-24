@@ -20,10 +20,11 @@ function stripVietnamese(str) {
 }
 
 function toVirtualEmail(username) {
-  const clean = stripVietnamese(username)
-    .toLowerCase()
+  const raw = (username || "").trim().toLowerCase();
+  if (raw.includes("@")) return raw;
+  const clean = stripVietnamese(raw)
     .replace(/[^a-z0-9._-]/g, "_");
-  return `${clean}@${window.SUPABASE_CONFIG.virtualDomain || "ielts.local"}`;
+  return `${clean}@${window.SUPABASE_CONFIG.virtualDomain || "cobinh.com"}`;
 }
 
 function escapeHtml(str) {
@@ -42,6 +43,27 @@ function previewUsername() {
   if (target) {
     target.textContent = cls && name ? `${cls}_${name}` : "-";
   }
+}
+
+function checkPasswordMatch() {
+  const pw = document.getElementById("regPassword")?.value || "";
+  const confirmPw = document.getElementById("regPasswordConfirm")?.value || "";
+  const msg = document.getElementById("regPasswordMatchMsg");
+  if (!msg) return true;
+
+  if (!confirmPw) {
+    msg.textContent = "";
+    msg.style.color = "";
+    return false;
+  }
+  if (pw === confirmPw) {
+    msg.textContent = "Mật khẩu khớp.";
+    msg.style.color = "#15803d";
+    return true;
+  }
+  msg.textContent = "Mật khẩu nhập lại chưa khớp.";
+  msg.style.color = "#b91c1c";
+  return false;
 }
 
 function switchAuthTab(tab) {
@@ -110,10 +132,15 @@ async function registerStudent() {
   const className = classId ? regSel.selectedOptions[0]?.textContent || "" : "";
   const fullName = document.getElementById("regFullName").value.trim();
   const password = document.getElementById("regPassword").value;
+  const passwordConfirm = document.getElementById("regPasswordConfirm")?.value || "";
 
   if (!classId) return setAuthMsg("Vui lòng chọn lớp.");
   if (!fullName || password.length < 6) {
     return setAuthMsg("Nhập đủ họ tên và mật khẩu (ít nhất 6 ký tự).");
+  }
+  if (password !== passwordConfirm) {
+    checkPasswordMatch();
+    return setAuthMsg("Mật khẩu nhập lại không khớp.");
   }
 
   const username = `${className}_${stripVietnamese(fullName)}`;
@@ -135,6 +162,11 @@ async function registerStudent() {
     if (pErr) return setAuthMsg("Lỗi tạo hồ sơ: " + pErr.message);
   }
 
+  document.getElementById("regPassword").value = "";
+  if (document.getElementById("regPasswordConfirm")) {
+    document.getElementById("regPasswordConfirm").value = "";
+  }
+  checkPasswordMatch();
   setAuthMsg(`Đã gửi đăng ký (${username}). Vui lòng chờ Admin duyệt.`);
 }
 
@@ -375,6 +407,8 @@ function setAuthMsg(msg) {
   const el = document.getElementById("authMsg");
   if (el) el.textContent = msg;
 }
+
+document.getElementById("regPassword")?.addEventListener("input", checkPasswordMatch);
 
 initClasses();
 loadSession();
