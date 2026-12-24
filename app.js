@@ -22,8 +22,7 @@ function stripVietnamese(str) {
 function toVirtualEmail(username) {
   const raw = (username || "").trim().toLowerCase();
   if (raw.includes("@")) return raw;
-  const clean = stripVietnamese(raw)
-    .replace(/[^a-z0-9._-]/g, "_");
+  const clean = stripVietnamese(raw).replace(/[^a-z0-9._-]/g, "_");
   return `${clean}@${window.SUPABASE_CONFIG.virtualDomain || "cobinh.com"}`;
 }
 
@@ -64,6 +63,38 @@ function checkPasswordMatch() {
   msg.textContent = "Mật khẩu nhập lại chưa khớp.";
   msg.style.color = "#b91c1c";
   return false;
+}
+
+function toggleTask1ImageField() {
+  const taskType = document.getElementById("newTaskType")?.value;
+  const box = document.getElementById("task1ImageBox");
+  const fileInput = document.getElementById("newImageFile");
+  const preview = document.getElementById("newImagePreview");
+  const isTask1 = taskType === "task1";
+
+  if (box) box.classList.toggle("hidden", !isTask1);
+  if (!isTask1) {
+    if (fileInput) fileInput.value = "";
+    if (preview) {
+      preview.src = "";
+      preview.classList.add("hidden");
+    }
+  }
+}
+
+function previewAssignmentImage() {
+  const fileInput = document.getElementById("newImageFile");
+  const preview = document.getElementById("newImagePreview");
+  const file = fileInput?.files?.[0];
+  if (!preview) return;
+
+  if (!file) {
+    preview.src = "";
+    preview.classList.add("hidden");
+    return;
+  }
+  preview.src = URL.createObjectURL(file);
+  preview.classList.remove("hidden");
 }
 
 function switchAuthTab(tab) {
@@ -193,16 +224,31 @@ async function loadSession() {
   document.getElementById("displayNameBadge").textContent =
     `${profile.display_name} (${profile.role}${profile.classes?.name ? " - " + profile.classes.name : ""})`;
 
+  const isStudent = profile.role === "student";
   const isStaff = ["admin", "moderator"].includes(profile.role);
-  document.getElementById("navStaff").classList.toggle("hidden", !isStaff);
-  document.getElementById("navAdmin").classList.toggle("hidden", profile.role !== "admin");
 
-  await loadAssignments();
-  await loadRecentStats();
-  if (profile.role === "admin") await loadProfiles();
+  // Admin/Moderator không cần giao diện làm bài & thống kê học sinh
+  document.getElementById("navWriting")?.classList.toggle("hidden", !isStudent);
+  document.getElementById("navStats")?.classList.toggle("hidden", !isStudent);
+  document.getElementById("navStaff")?.classList.toggle("hidden", !isStaff);
+  document.getElementById("navAdmin")?.classList.toggle("hidden", profile.role !== "admin");
+
+  if (isStudent) {
+    switchNav("writing");
+    await loadAssignments();
+    await loadRecentStats();
+  } else {
+    switchNav("staff");
+    toggleTask1ImageField();
+    await loadAssignments();
+    if (profile.role === "admin") await loadProfiles();
+  }
 }
 
 function switchNav(view) {
+  if (currentProfile && currentProfile.role !== "student" && (view === "writing" || view === "stats")) {
+    view = "staff";
+  }
   ["writing", "stats", "staff", "admin"].forEach((v) => {
     const cap = v[0].toUpperCase() + v.slice(1);
     document.getElementById("view" + cap)?.classList.toggle("hidden", v !== view);
@@ -235,6 +281,7 @@ async function loadAssignments() {
     .order("created_at", { ascending: false });
   assignments = data || [];
   const sel = document.getElementById("assignmentSelect");
+  if (!sel) return;
   sel.innerHTML = "";
   assignments.forEach((a) => {
     sel.add(new Option(`${a.title} (${(a.task_type || "").toUpperCase()})`, a.id));
@@ -251,6 +298,17 @@ async function loadSelectedAssignment() {
   document.getElementById("assignPrompt").textContent = a.prompt;
   document.getElementById("assignHints").textContent = a.hints || "Không có";
   document.getElementById("assignReq").textContent = a.requirements || "Không có";
+
+  const imgEl = document.getElementById("assignImage");
+  if (imgEl) {
+    if (a.image_url) {
+      imgEl.src = a.image_url;
+      imgEl.classList.remove("hidden");
+    } else {
+      imgEl.src = "";
+      imgEl.classList.add("hidden");
+    }
+  }
 
   if (currentProfile?.class_id) {
     const { data: stats } = await sb.rpc("get_class_stats", {
@@ -299,6 +357,7 @@ async function loadRecentStats() {
     .limit(5);
 
   const tbody = document.getElementById("recentTable");
+  if (!tbody) return;
   tbody.innerHTML = "";
   (data || []).forEach((s) => {
     const pub = s.status === "published";
@@ -323,6 +382,20 @@ async function loadRecentStats() {
     : "Chưa có bài được publish.";
 }
 
+async function uploadTask1Image(file) {
+  const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = `task1/${currentProfile.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const { error } = await sb.storage
+    .from("assignment-images")
+    .upload(path, file, { cacheControl: "3600", upsert: false });
+
+  if (error) throw new Error("Lỗi tải ảnh: " + error.message);
+
+  const { data } = sb.storage.from("assignment-images").getPublicUrl(path);
+  return data.publicUrl;
+}
+
 async function createAssignment() {
   const taskType = document.getElementById("newTaskType").value;
   const title = document.getElementById("newTitle").value.trim();
@@ -330,6 +403,21 @@ async function createAssignment() {
   const hints = document.getElementById("newHints").value.trim();
   const requirements = document.getElementById("newReq").value.trim();
   const selectedClasses = [...document.getElementById("newClasses").selectedOptions].map((o) => o.value);
+  const file = document.getElementById("newImageFile")?.files?.[0];
+
+  if (!title || !prompt) return alert("Vui lòng nhập đủ Tiêu đề và Đề bài.");
+  if (taskType === "task1" && !file) {
+    return alert("Đề Task 1 cần tải ảnh lên (graph, chart, map hoặc process).");
+  }
+
+  let imageUrl = null;
+  if (taskType === "task1" && file) {
+    try {
+      imageUrl = await uploadTask1Image(file);
+    } catch (err) {
+      return alert(err.message);
+    }
+  }
 
   const { data, error } = await sb.from("assignments").insert({
     skill: "writing",
@@ -338,6 +426,7 @@ async function createAssignment() {
     prompt,
     hints,
     requirements,
+    image_url: imageUrl,
     created_by: currentProfile.id
   }).select().single();
   if (error) return alert("Lỗi tạo đề: " + error.message);
@@ -347,6 +436,14 @@ async function createAssignment() {
       selectedClasses.map((class_id) => ({ assignment_id: data.id, class_id }))
     );
   }
+
+  document.getElementById("newTitle").value = "";
+  document.getElementById("newPrompt").value = "";
+  document.getElementById("newHints").value = "";
+  document.getElementById("newReq").value = "";
+  if (document.getElementById("newImageFile")) document.getElementById("newImageFile").value = "";
+  previewAssignmentImage();
+
   alert("Đã giao bài!");
   await loadAssignments();
 }
@@ -409,6 +506,7 @@ function setAuthMsg(msg) {
 }
 
 document.getElementById("regPassword")?.addEventListener("input", checkPasswordMatch);
+document.getElementById("newTaskType")?.addEventListener("change", toggleTask1ImageField);
 
 initClasses();
 loadSession();
