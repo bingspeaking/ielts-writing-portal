@@ -59,6 +59,9 @@
         <p class="muted">Username tự tạo (không dấu): <strong id="regUsernamePreview">-</strong></p>
         <label>Mật khẩu</label>
         <input id="regPassword" type="password" />
+        <label style="display:block;margin-top:10px;">Nhập lại mật khẩu</label>
+<input id="regPasswordConfirm" type="password" autocomplete="new-password" oninput="checkPasswordMatch()" />
+<small id="regPasswordMatchMsg" style="display:block;margin-top:4px;"></small>
         <button class="primary" style="margin-top:14px;" onclick="registerStudent()">Gửi yêu cầu đăng ký</button>
       </div>
       <p id="authMsg" class="muted"></p>
