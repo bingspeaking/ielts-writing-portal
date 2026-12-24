@@ -12,7 +12,7 @@
     .brand { font-weight: 700; }
     .user-bar, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .badge { background: #1f2937; border: 1px solid #374151; padding: 5px 10px; border-radius: 999px; font-size: 13px; }
-    .container { max-width: 1340px; margin: 20px auto; padding: 0 16px; }
+    .container { max-width: 1380px; margin: 20px auto; padding: 0 16px; }
     .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 16px; }
     .auth-card { max-width: 520px; margin: 32px auto; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -21,7 +21,7 @@
     .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     label { display: block; font-weight: 500; }
     textarea, input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 6px; font-family: inherit; }
-    textarea { min-height: 110px; line-height: 1.6; font-size: 15px; }
+    textarea { min-height: 100px; line-height: 1.6; font-size: 14px; }
     #essayInput { min-height: 360px; }
     button { padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
     button.primary { background: #2563eb; color: #fff; border: none; padding: 9px 14px; }
@@ -151,7 +151,9 @@
               <label>Nhận xét của giáo viên</label>
               <div id="studentReviewFeedback" class="essay-box" style="margin-bottom:10px;"></div>
               <label>Bài nâng cấp (final)</label>
-              <div id="studentReviewUpgraded" class="essay-box"></div>
+              <div id="studentReviewUpgraded" class="essay-box" style="margin-bottom:10px;"></div>
+              <label>Bài mẫu tham khảo</label>
+              <div id="studentReviewSample" class="essay-box"></div>
             </div>
           </div>
         </div>
@@ -202,7 +204,7 @@
         </div>
       </div>
 
-      <!-- STAFF: GRADING QUEUE -->
+      <!-- STAFF: GRADING QUEUE & AI ASSIST -->
       <div id="viewQueue" class="card hidden">
         <div class="row" style="justify-content:space-between;margin-bottom:12px;">
           <h3>Hàng đợi bài chờ chấm &amp; phân công</h3>
@@ -229,23 +231,42 @@
         </table>
 
         <div id="graderPanel" class="card hidden" style="margin-top:16px;background:#f9fafb;">
-          <h4 id="graderTitle">Chấm bài</h4>
-          <p id="graderMeta" class="muted"></p>
-          <div id="graderEssay" class="essay-box" style="margin-bottom:12px;"></div>
-          <div class="split">
-            <div>
-              <label>TR</label><input id="gradeTR" type="number" step="0.5" min="0" max="9" />
-              <label style="margin-top:8px;">CC</label><input id="gradeCC" type="number" step="0.5" min="0" max="9" />
-              <label style="margin-top:8px;">LR</label><input id="gradeLR" type="number" step="0.5" min="0" max="9" />
-              <label style="margin-top:8px;">GRA</label><input id="gradeGRA" type="number" step="0.5" min="0" max="9" />
-            </div>
-            <div>
-              <label>Nhận xét của giáo viên</label>
-              <textarea id="gradeFeedback" rows="4"></textarea>
-              <label style="margin-top:8px;">Bài nâng cấp (final)</label>
-              <textarea id="gradeUpgraded" rows="4"></textarea>
+          <div class="row" style="justify-content:space-between;">
+            <h4 id="graderTitle" style="margin:0;">Chấm bài</h4>
+            <div class="row">
+              <button class="primary" onclick="runAiAutoGrade(true)">AI chấm lại</button>
+              <span id="aiGradeStatus" class="muted"></span>
             </div>
           </div>
+          <p id="graderMeta" class="muted"></p>
+
+          <div class="split">
+            <div>
+              <label>Bài gốc &amp; Highlight lỗi (chính tả / ngữ pháp / collocation)</label>
+              <div id="graderEssay" class="essay-box" style="margin-bottom:10px;"></div>
+              <label>Danh sách lỗi chi tiết</label>
+              <div id="aiErrorList" class="essay-box" style="background:#fff;max-height:240px;overflow:auto;"></div>
+            </div>
+            <div>
+              <div class="split">
+                <div><label>TR</label><input id="gradeTR" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+                <div><label>CC</label><input id="gradeCC" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+                <div><label>LR</label><input id="gradeLR" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+                <div><label>GRA</label><input id="gradeGRA" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+              </div>
+              <p class="muted" style="margin-top:8px;">Overall tự tính: <strong id="gradeOverallPreview">-</strong></p>
+
+              <label style="margin-top:8px;">Nhận xét của giáo viên (AI chấm sẵn, cô sửa lại)</label>
+              <textarea id="gradeFeedback" rows="3"></textarea>
+
+              <label style="margin-top:8px;">Bài nâng cấp (final gửi học sinh)</label>
+              <textarea id="gradeUpgraded" rows="4"></textarea>
+
+              <label style="margin-top:8px;">Đề xuất bài mẫu (Band 8.0+)</label>
+              <textarea id="gradeSample" rows="4"></textarea>
+            </div>
+          </div>
+
           <div class="row" style="margin-top:12px;">
             <button class="primary" onclick="saveGrade(false)">Lưu nháp chấm</button>
             <button class="success" onclick="saveGrade(true)">Lưu &amp; Publish</button>
@@ -317,14 +338,16 @@
           <p id="staffReviewMeta" class="muted"></p>
           <div class="split">
             <div>
-              <label>Bài học sinh đã làm</label>
+              <label>Bài học sinh đã làm &amp; Highlight lỗi</label>
               <div id="staffReviewEssay" class="essay-box"></div>
             </div>
             <div>
               <label>Điểm &amp; nhận xét đã chấm</label>
               <div id="staffReviewGrade" class="essay-box" style="margin-bottom:10px;"></div>
               <label>Bài nâng cấp (final)</label>
-              <div id="staffReviewUpgraded" class="essay-box"></div>
+              <div id="staffReviewUpgraded" class="essay-box" style="margin-bottom:10px;"></div>
+              <label>Bài mẫu đề xuất</label>
+              <div id="staffReviewSample" class="essay-box"></div>
             </div>
           </div>
         </div>
