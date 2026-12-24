@@ -12,7 +12,7 @@
     .brand { font-weight: 700; }
     .user-bar, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .badge { background: #1f2937; border: 1px solid #374151; padding: 5px 10px; border-radius: 999px; font-size: 13px; }
-    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
+    .container { max-width: 1320px; margin: 20px auto; padding: 0 16px; }
     .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 16px; }
     .auth-card { max-width: 520px; margin: 32px auto; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -20,8 +20,8 @@
     .tabs button.active { background: #111827; color: #fff; border-color: #111827; }
     .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     label { display: block; font-weight: 500; }
-    textarea, input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 6px; font-family: inherit; }
-    textarea { min-height: 120px; line-height: 1.6; font-size: 15px; }
+    textarea, input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 6px; font-family: inherit; }
+    textarea { min-height: 110px; line-height: 1.6; font-size: 15px; }
     #essayInput { min-height: 360px; }
     button { padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
     button.primary { background: #2563eb; color: #fff; border: none; padding: 9px 14px; }
@@ -30,7 +30,7 @@
     .btn-secondary { background: #374151; color: #fff; border: none; padding: 7px 12px; }
     .muted { color: #6b7280; font-size: 13px; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 14px; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 13px; vertical-align: top; }
     .hidden { display: none !important; }
     @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
   </style>
@@ -46,6 +46,7 @@
   </header>
 
   <main class="container">
+    <!-- AUTH -->
     <section id="authSection" class="card auth-card">
       <div class="tabs">
         <button id="tabLogin" class="active" onclick="switchAuthTab('login')">Đăng nhập</button>
@@ -54,7 +55,7 @@
 
       <div id="loginForm">
         <label for="loginUsername">Username (không dấu)</label>
-        <input id="loginUsername" type="text" placeholder="VD: IELTS K10-1_Nguyen Van An hoặc admin_1" autocomplete="username" />
+        <input id="loginUsername" type="text" placeholder="VD: Eng_A2_Son hoặc admin_1" autocomplete="username" />
         <label style="margin-top:10px;" for="loginPassword">Mật khẩu</label>
         <input id="loginPassword" type="password" autocomplete="current-password" />
         <button class="primary" style="margin-top:14px;" onclick="login()">Đăng nhập</button>
@@ -81,14 +82,19 @@
       <p id="authMsg" class="muted"></p>
     </section>
 
+    <!-- APP -->
     <section id="appSection" class="hidden">
       <div class="tabs card">
         <button id="navWriting" class="active" onclick="switchNav('writing')">Làm bài Writing</button>
         <button id="navStats" onclick="switchNav('stats')">Thống kê &amp; Kết quả</button>
-        <button id="navStaff" class="hidden" onclick="switchNav('staff')">Giao đề &amp; Chấm bài</button>
+        <button id="navStaff" class="hidden" onclick="switchNav('staff')">Giao đề</button>
+        <button id="navQueue" class="hidden" onclick="switchNav('queue')">Hàng đợi chấm</button>
+        <button id="navBank" class="hidden" onclick="switchNav('bank')">Kho đề &amp; Giao lại</button>
+        <button id="navResults" class="hidden" onclick="switchNav('results')">Thống kê theo đề</button>
         <button id="navAdmin" class="hidden" onclick="switchNav('admin')">Quản trị Admin</button>
       </div>
 
+      <!-- STUDENT: WRITING -->
       <div id="viewWriting" class="split">
         <div class="card">
           <label for="assignmentSelect">Chọn đề được giao</label>
@@ -105,7 +111,7 @@
 
         <div class="card">
           <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-            <div>Số từ: <strong id="wordCount">0</strong></div>
+            <div>Số từ: <strong id="wordCount">0</strong> | Thời gian: <strong id="writingClock">0p 0s</strong></div>
             <div class="muted">Chuyển tab: <strong id="tabCount">0</strong> lần (<strong id="tabSeconds">0</strong>s)</div>
           </div>
           <textarea id="essayInput" rows="18" placeholder="Nhập bài viết IELTS của bạn tại đây..." oninput="updateWordCount()"></textarea>
@@ -117,6 +123,7 @@
         </div>
       </div>
 
+      <!-- STUDENT: STATS -->
       <div id="viewStats" class="card hidden">
         <h3>Kết quả của bạn (chỉ hiện bài đã Publish)</h3>
         <table>
@@ -131,24 +138,28 @@
         <div id="publishedFeedbackBox" class="muted">Chưa có bài được publish.</div>
       </div>
 
+      <!-- STAFF: ASSIGN -->
       <div id="viewStaff" class="card hidden">
         <h3>Giao đề Writing theo lớp</h3>
         <div class="split">
           <div>
             <label for="newTaskType">Loại bài</label>
-            <select id="newTaskType" onchange="toggleTask1ImageField()">
+            <select id="newTaskType" onchange="populateSubtypeSelect(); toggleTask1ImageField();">
               <option value="task1">Task 1</option>
               <option value="task2">Task 2</option>
             </select>
 
+            <label style="margin-top:10px;" for="newSubtype">Dạng bài chi tiết</label>
+            <select id="newSubtype"></select>
+
             <div id="task1ImageBox" style="margin-top:10px;">
-              <label for="newImageFile">Ảnh minh họa Task 1 (Graph / Chart / Map / Process)</label>
+              <label for="newImageFile">Ảnh minh họa Task 1 (Line / Bar / Pie / Table / Map / Process...)</label>
               <input id="newImageFile" type="file" accept="image/*" onchange="previewAssignmentImage()" />
               <img id="newImagePreview" class="hidden" alt="Xem trước ảnh" style="max-width:100%;max-height:220px;border-radius:8px;margin-top:8px;border:1px solid #e5e7eb;" />
             </div>
 
             <label style="margin-top:10px;" for="newTitle">Tiêu đề</label>
-            <input id="newTitle" type="text" placeholder="VD: Task 1 - Line Graph Exports" />
+            <input id="newTitle" type="text" placeholder="VD: Process - Solar Drinking Water" />
 
             <label style="margin-top:10px;" for="newPrompt">Đề bài</label>
             <textarea id="newPrompt" rows="5"></textarea>
@@ -169,6 +180,115 @@
         </div>
       </div>
 
+      <!-- STAFF: GRADING QUEUE -->
+      <div id="viewQueue" class="card hidden">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <h3>Hàng đợi bài chờ chấm &amp; phân công</h3>
+          <div class="row">
+            <select id="queueFilterStatus" onchange="loadGradingQueue()">
+              <option value="active">Chờ chấm &amp; Đang chấm</option>
+              <option value="submitted">submitted</option>
+              <option value="grading">grading</option>
+              <option value="draft">draft</option>
+              <option value="published">published</option>
+            </select>
+            <button onclick="loadGradingQueue()">Làm mới</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Học sinh</th><th>Lớp</th><th>Đề bài</th><th>Lần</th>
+              <th>Thời gian viết</th><th>Số từ</th><th>Chuyển tab</th>
+              <th>Phân công chấm</th><th>Trạng thái</th><th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="queueTable"></tbody>
+        </table>
+
+        <div id="graderPanel" class="card hidden" style="margin-top:16px;background:#f9fafb;">
+          <h4 id="graderTitle">Chấm bài</h4>
+          <p id="graderMeta" class="muted"></p>
+          <div id="graderEssay" style="white-space:pre-line;background:#fff;padding:12px;border-radius:8px;border:1px solid #e5e7eb;margin-bottom:12px;"></div>
+          <div class="split">
+            <div>
+              <label>TR</label><input id="gradeTR" type="number" step="0.5" min="0" max="9" />
+              <label style="margin-top:8px;">CC</label><input id="gradeCC" type="number" step="0.5" min="0" max="9" />
+              <label style="margin-top:8px;">LR</label><input id="gradeLR" type="number" step="0.5" min="0" max="9" />
+              <label style="margin-top:8px;">GRA</label><input id="gradeGRA" type="number" step="0.5" min="0" max="9" />
+            </div>
+            <div>
+              <label>Nhận xét của giáo viên</label>
+              <textarea id="gradeFeedback" rows="4"></textarea>
+              <label style="margin-top:8px;">Bài nâng cấp (final)</label>
+              <textarea id="gradeUpgraded" rows="4"></textarea>
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <button class="primary" onclick="saveGrade(false)">Lưu nháp chấm</button>
+            <button class="success" onclick="saveGrade(true)">Lưu &amp; Publish</button>
+            <button onclick="closeGrader()">Đóng</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STAFF: BANK & REASSIGN -->
+      <div id="viewBank" class="card hidden">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <h3>Kho đề đã giao (Task 1 / Task 2)</h3>
+          <div class="row">
+            <select id="bankTaskFilter" onchange="syncBankSubtypeFilter(); renderAssignmentBank();">
+              <option value="all">Tất cả Task</option>
+              <option value="task1">Task 1</option>
+              <option value="task2">Task 2</option>
+            </select>
+            <select id="bankSubtypeFilter" onchange="renderAssignmentBank()">
+              <option value="all">Tất cả dạng</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card" style="background:#f9fafb;margin-bottom:14px;">
+          <label>Giao lại đề đang chọn cho lớp khác (giữ Ctrl/Cmd để chọn nhiều)</label>
+          <div class="row">
+            <select id="reassignClasses" multiple size="3" style="max-width:320px;"></select>
+            <button class="primary" onclick="reassignSelectedAssignment()">Giao lại đề</button>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Chọn</th><th>Task</th><th>Dạng bài</th><th>Tiêu đề</th><th>Lớp đã giao</th><th>Ngày tạo</th>
+            </tr>
+          </thead>
+          <tbody id="bankTable"></tbody>
+        </table>
+      </div>
+
+      <!-- STAFF: RESULTS BY ASSIGNMENT & CLASS -->
+      <div id="viewResults" class="card hidden">
+        <h3>Thống kê tất cả học sinh theo đề &amp; chia theo lớp</h3>
+        <div class="row" style="margin-bottom:12px;">
+          <select id="resultsAssignmentSelect" onchange="loadAssignmentResults()" style="max-width:440px;"></select>
+          <select id="resultsClassFilter" onchange="loadAssignmentResults()" style="max-width:220px;">
+            <option value="all">Tất cả lớp</option>
+          </select>
+        </div>
+        <div id="resultsSummary" class="muted" style="margin-bottom:12px;"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Lớp</th><th>Học sinh</th><th>Lần</th><th>Điểm (Overall)</th>
+              <th>TR / CC / LR / GRA</th><th>Số từ</th><th>Thời gian viết</th>
+              <th>Lần 1 (Ngày &amp; Điểm)</th><th>Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTable"></tbody>
+        </table>
+      </div>
+
+      <!-- ADMIN -->
       <div id="viewAdmin" class="card hidden">
         <h3>Quản lý lớp &amp; duyệt tài khoản</h3>
         <div class="row" style="margin-bottom:14px;">
