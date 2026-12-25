@@ -40,8 +40,16 @@
     if (lower.includes("bucket not found")) {
       return `Bucket "${BUCKET}" chưa tồn tại trên Supabase Storage.`;
     }
-    if (lower.includes("row-level security") || lower.includes("permission denied") || lower.includes("403")) {
+    if (
+      lower.includes("row-level security") ||
+      lower.includes("permission denied") ||
+      lower.includes("403") ||
+      lower.includes("unauthorized")
+    ) {
       return `Bị từ chối quyền trên bucket "${BUCKET}" (kiểm tra Storage RLS policy).`;
+    }
+    if (lower.includes("payload too large") || lower.includes("exceeded the maximum allowed size")) {
+      return "File ghi âm vượt quá dung lượng cho phép của Supabase Storage. Hãy ghi âm ngắn hơn.";
     }
     return msg || "Lỗi tải file ghi âm.";
   }
@@ -126,7 +134,6 @@
   }
 
   function buildAttemptStats(subs) {
-    // Nhóm theo assignment_id + student_id, sắp xếp cũ -> mới để tính Lần 1, Lần 2...
     const grouped = new Map();
     const sortedAsc = [...(subs || [])].sort(
       (a, b) => new Date(a.submitted_at || a.created_at || 0) - new Date(b.submitted_at || b.created_at || 0)
@@ -202,7 +209,7 @@
         listEl.innerHTML = `<p style="color:#dc2626;">Lỗi tải đề: ${escapeHtml(assignErr.message)}</p>`;
       }
 
-      const studentClass = String(user?.class_name || "").trim();
+      const studentClass = String(user?.class_name || window.currentUser?.class_name || "").trim();
       const assignments = (allAssignments || []).filter((a) => {
         const targets = Array.isArray(a.target_classes) ? a.target_classes : [];
         if (!targets.length || !studentClass) return true;
@@ -286,7 +293,7 @@
               assignment_id: id,
               student_id: user.id,
               student_name: user.full_name || user.email,
-              class_name: user.class_name || "",
+              class_name: studentClass,
               audio_path: path,
               audio_duration_sec: d.durationSec,
               ai_transcript: ai.transcript || "",
@@ -436,7 +443,6 @@
         </div>
       `;
 
-      // Chuyển tab nội bộ Admin Speaking
       const panels = {
         assign: container.querySelector("#spkPanelAssign"),
         bank: container.querySelector("#spkPanelBank"),
@@ -457,7 +463,6 @@
       tabs.bank.onclick = () => openSubTab("bank");
       tabs.stats.onclick = () => openSubTab("stats");
 
-      // Nạp danh sách lớp
       const { data: classesData } = await sb.from("classes").select("id, name").order("name");
       const classOptionsHtml = [
         `<option value="__ALL__">Tất cả lớp</option>`,
@@ -479,7 +484,6 @@
         Array.from(classSelect.options).forEach((o) => (o.selected = false));
       };
 
-      // Tạo đề mới
       container.querySelector("#spk-create-btn").onclick = async () => {
         const title = container.querySelector("#spk-title").value.trim();
         const part = container.querySelector("#spk-part").value;
@@ -506,7 +510,6 @@
         await this.renderAdminView(container, user);
       };
 
-      // Kho đề & Giao lại
       const { data: assignments } = await sb
         .from("speaking_assignments")
         .select("*")
@@ -544,7 +547,6 @@
         await this.renderAdminView(container, user);
       };
 
-      // Hàng đợi chấm + Thống kê
       const { data: subs } = await sb
         .from("speaking_submissions")
         .select("*, speaking_assignments(title, part, prompt)")
@@ -661,7 +663,6 @@
         };
       });
 
-      // Render bảng thống kê đa lần
       const statsFilter = container.querySelector("#spk-stats-filter");
       statsFilter.innerHTML =
         `<option value="all">Tất cả đề Speaking</option>` +
@@ -716,3 +717,6 @@
     }
   };
 })();
+```[cite: 12]
+
+Sau khi Commit và Cloudflare deploy xong, cô bấm **`Ctrl + F5`** kiểm tra lại cả 3 tab trong Admin Speaking và luồng ghi âm/nộp bài của học sinh nhé.
