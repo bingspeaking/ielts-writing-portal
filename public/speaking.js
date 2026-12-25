@@ -2,8 +2,11 @@
   const BUCKET = "speaking-audio";
 
   function getSupabase() {
-    return window.supabaseClient || window.sb || window.supabase;
-  }
+  if (window.sb && typeof window.sb.from === "function") return window.sb;
+  if (window.supabaseClient && typeof window.supabaseClient.from === "function") return window.supabaseClient;
+  if (window.supabase && typeof window.supabase.from === "function") return window.supabase;
+  return null;
+}
 
   function calcOverall(fc, lr, gra, pr) {
     const vals = [fc, lr, gra, pr].map(Number).filter((n) => !Number.isNaN(n));
@@ -86,6 +89,10 @@
   window.SpeakingPortal = {
     async renderStudentView(container, user) {
       const sb = getSupabase();
+if (!sb) {
+  container.innerHTML = "<p>Chưa khởi tạo được Supabase client (kiểm tra config.js).</p>";
+  return;
+}
       container.innerHTML = `
         <div class="spk-wrap">
           <h3>IELTS Speaking — Đề được giao (Part 1 / Part 2 / Part 3)</h3>
