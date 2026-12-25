@@ -549,7 +549,7 @@
 
       const { data: subs } = await sb
         .from("speaking_submissions")
-        .select("*, speaking_assignments(title, part, prompt)")
+        .select("*, speaking_assignments(title, part, prompt, hints, requirements)")
         .order("submitted_at", { ascending: false });
 
       const qEl = container.querySelector("#spk-queue");
@@ -579,16 +579,30 @@
             <div style="border:2px solid #2563eb;padding:14px;border-radius:8px;background:#fff;">
               <h4>Chấm bài: ${escapeHtml(sub.student_name)} — ${escapeHtml(sub.speaking_assignments?.title || "")}</h4>
               <div>Nghe bài học sinh: ${studentAudioUrl ? `<audio controls src="${escapeHtml(studentAudioUrl)}"></audio>` : "<em>Không có audio</em>"}</div>
-              <p><b>Transcript AI:</b> ${escapeHtml(sub.ai_transcript || "(chưa có)")}</p>
-              <p><b>AI gợi ý:</b> FC ${escapeHtml(sub.ai_fc ?? "-")} | LR ${escapeHtml(sub.ai_lr ?? "-")} | GRA ${escapeHtml(sub.ai_gra ?? "-")} | PR ${escapeHtml(sub.ai_pr ?? "-")} | Overall ${escapeHtml(sub.ai_overall ?? "-")}</p>
-              <p>${escapeHtml(sub.ai_feedback || "")}</p>
+
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;">
+                <button type="button" id="spk-rerun-ai">Chấm lại bằng AI (Script + Điểm)</button>
+                <span id="spk-ai-msg" style="font-size:13px;color:#334155;"></span>
+              </div>
+
+              <p id="spk-ai-summary"><b>AI gợi ý:</b> FC ${escapeHtml(sub.ai_fc ?? "-")} | LR ${escapeHtml(sub.ai_lr ?? "-")} | GRA ${escapeHtml(sub.ai_gra ?? "-")} | PR ${escapeHtml(sub.ai_pr ?? "-")} | Overall ${escapeHtml(sub.ai_overall ?? "-")}</p>
+
+              <label style="display:block;font-weight:600;margin-top:6px;">Script / Transcript (có thể sửa)</label>
+              <textarea id="g-transcript" rows="4" style="width:100%;">${escapeHtml(sub.ai_transcript || "")}</textarea>
+
+              <label style="display:block;font-weight:600;margin-top:6px;">Bản nâng cấp mẫu (AI)</label>
+              <textarea id="g-sample" rows="3" style="width:100%;">${escapeHtml(sub.ai_upgraded_sample || "")}</textarea>
+
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
                 <input id="g-fc" type="number" step="0.5" min="0" max="9" value="${escapeHtml(sub.final_fc ?? sub.ai_fc ?? "")}" placeholder="FC" />
                 <input id="g-lr" type="number" step="0.5" min="0" max="9" value="${escapeHtml(sub.final_lr ?? sub.ai_lr ?? "")}" placeholder="LR" />
                 <input id="g-gra" type="number" step="0.5" min="0" max="9" value="${escapeHtml(sub.final_gra ?? sub.ai_gra ?? "")}" placeholder="GRA" />
                 <input id="g-pr" type="number" step="0.5" min="0" max="9" value="${escapeHtml(sub.final_pr ?? sub.ai_pr ?? "")}" placeholder="PR" />
               </div>
-              <textarea id="g-fb" rows="3" style="width:100%;" placeholder="Nhận xét của giáo viên">${escapeHtml(sub.teacher_feedback || "")}</textarea>
+
+              <label style="display:block;font-weight:600;margin-top:6px;">Nhận xét của giáo viên</label>
+              <textarea id="g-fb" rows="3" style="width:100%;" placeholder="Nhận xét của giáo viên">${escapeHtml(sub.teacher_feedback || sub.ai_feedback || "")}</textarea>
+
               <div style="margin:8px 0;">
                 <button type="button" id="t-rec-start">Ghi âm nhận xét</button>
                 <button type="button" id="t-rec-stop" disabled>Dừng</button>
@@ -599,6 +613,68 @@
               <button type="button" id="g-publish" class="primary">Lưu & Publish cho HS</button>
             </div>
           `;
+
+          const aiBtn = graderEl.querySelector("#spk-rerun-ai");
+          const transcriptBox = graderEl.querySelector("#g-transcript");
+          const sampleBox = graderEl.querySelector("#g-sample");
+          const aiMsg = graderEl.querySelector("#spk-ai-msg");
+          const aiSummary = graderEl.querySelector("#spk-ai-summary");
+
+          if (aiBtn) {
+            aiBtn.onclick = async () => {
+              if (!studentAudioUrl) {
+                aiMsg.textContent = "Không tìm thấy audio của học sinh để chấm lại.";
+                return;
+              }
+              aiBtn.disabled = true;
+              aiMsg.textContent = "Đang tải audio & gọi AI chấm...";
+              try {
+                const audioRes = await fetch(studentAudioUrl);
+                if (!audioRes.ok) throw new Error("Không tải được file audio.");
+                const audioBlob = await audioRes.blob();
+
+                const data = await callSpeakingAI({
+                  blob: audioBlob,
+                  assignment: sub.speaking_assignments
+                });
+
+                if (transcriptBox) transcriptBox.value = data.transcript || "";
+                if (sampleBox) sampleBox.value = data.upgraded_sample || "";
+
+                if (data.fc != null) graderEl.querySelector("#g-fc").value = data.fc;
+                if (data.lr != null) graderEl.querySelector("#g-lr").value = data.lr;
+                if (data.gra != null) graderEl.querySelector("#g-gra").value = data.gra;
+                if (data.pr != null) graderEl.querySelector("#g-pr").value = data.pr;
+
+                const fbBox = graderEl.querySelector("#g-fb");
+                if (fbBox && data.feedback) fbBox.value = data.feedback;
+
+                if (aiSummary) {
+                  aiSummary.innerHTML = `<b>AI gợi ý:</b> FC ${escapeHtml(data.fc ?? "-")} | LR ${escapeHtml(data.lr ?? "-")} | GRA ${escapeHtml(data.gra ?? "-")} | PR ${escapeHtml(data.pr ?? "-")} | Overall ${escapeHtml(data.overall ?? "-")}`;
+                }
+
+                await sb
+                  .from("speaking_submissions")
+                  .update({
+                    ai_transcript: data.transcript || "",
+                    ai_fc: data.fc ?? null,
+                    ai_lr: data.lr ?? null,
+                    ai_gra: data.gra ?? null,
+                    ai_pr: data.pr ?? null,
+                    ai_overall: data.overall ?? null,
+                    ai_feedback: data.feedback || "",
+                    ai_upgraded_sample: data.upgraded_sample || ""
+                  })
+                  .eq("id", sub.id);
+
+                aiMsg.textContent = `AI đã chấm xong (Overall gợi ý: ${data.overall ?? "-"}).`;
+              } catch (e) {
+                aiMsg.textContent = "Lỗi AI: " + (e?.message || e);
+              } finally {
+                aiBtn.disabled = false;
+              }
+            };
+          }
 
           const tRec = createRecorder({
             onStop({ blob, durationSec }) {
@@ -638,6 +714,8 @@
 
             const payload = {
               assigned_teacher: user.full_name || user.email,
+              ai_transcript: graderEl.querySelector("#g-transcript")?.value ?? sub.ai_transcript ?? "",
+              ai_upgraded_sample: graderEl.querySelector("#g-sample")?.value ?? sub.ai_upgraded_sample ?? "",
               final_fc: fc === "" ? null : Number(fc),
               final_lr: lr === "" ? null : Number(lr),
               final_gra: gra === "" ? null : Number(gra),
