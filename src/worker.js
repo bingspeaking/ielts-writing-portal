@@ -36,7 +36,7 @@ async function gradeWithGemini(env, payload) {
   const apiKey = env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("Thiếu GEMINI_API_KEY trong Variables and secrets.");
 
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const { systemInstruction, userPrompt } = buildPrompts(payload);
 
