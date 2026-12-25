@@ -59,6 +59,7 @@
       padding: 18px;
     }
     .user-box { display: flex; gap: 10px; align-items: center; font-size: 0.9rem; color: var(--muted); }
+    .hidden { display: none !important; }
     button { cursor: pointer; }
   </style>
 </head>
@@ -66,21 +67,33 @@
   <header>
     <div class="brand">Cô Bình — cobinh.com</div>
     <nav class="nav-tabs" id="main-tabs">
-      <button type="button" class="tab-btn active" data-tab="writing">Writing</button>
-      <button type="button" class="tab-btn" data-tab="speaking">Speaking</button>
+      <button type="button" id="navWriting" class="tab-btn active" data-tab="writing" onclick="switchNav('writing')">Writing</button>
+      <button type="button" id="navSpeaking" class="tab-btn hidden" data-tab="speaking" onclick="switchNav('speaking')">Speaking</button>
     </nav>
-    <div class="user-box" id="user-info">Đang tải phiên...</div>
+    <div class="user-box" id="userBar">
+      <span id="displayNameBadge">Đang tải phiên...</span>
+    </div>
   </header>
 
   <main>
-    <!-- Khu vực Writing cũ của app.js -->
-    <section id="writing-view" class="panel" data-tab-panel="writing">
-      <div id="app">Đang tải Writing Portal...</div>
+    <!-- Khu vực đăng nhập / đăng ký của app.js -->
+    <section id="authSection" class="panel">
+      <div id="authMsg"></div>
+      <div id="loginForm"></div>
+      <div id="registerForm" class="hidden"></div>
     </section>
 
-    <!-- Khu vực Speaking mới -->
-    <section id="speaking-view" class="panel" data-tab-panel="speaking" style="display:none;">
-      Đang tải Speaking Portal...
+    <!-- Khu vực ứng dụng chính -->
+    <section id="appSection" class="hidden">
+      <!-- Khu vực Writing cũ của app.js -->
+      <section id="viewWriting" class="panel" data-tab-panel="writing">
+        <div id="app">Đang tải Writing Portal...</div>
+      </section>
+
+      <!-- Khu vực Speaking mới (khớp với renderSpeakingTab trong app.js) -->
+      <section id="viewSpeaking" class="panel hidden" data-tab-panel="speaking">
+        Đang tải Speaking Portal...
+      </section>
     </section>
   </main>
 
@@ -93,8 +106,8 @@
   <script>
     (function () {
       const tabs = document.querySelectorAll("#main-tabs .tab-btn");
-      const writingView = document.getElementById("writing-view");
-      const speakingView = document.getElementById("speaking-view");
+      const writingView = document.getElementById("viewWriting");
+      const speakingView = document.getElementById("viewSpeaking");
 
       function detectCurrentUser() {
         if (window.currentUser) return window.currentUser;
@@ -110,19 +123,19 @@
 
       function isStaffUser(user) {
         const role = String(user?.role || "").toLowerCase();
-        return ["admin", "teacher", "gv", "staff"].includes(role);
+        return ["admin", "moderator", "teacher", "gv", "staff"].includes(role);
       }
 
-      async function switchTab(tabName) {
+      async function fallbackSwitchTab(tabName) {
         tabs.forEach((btn) => {
           btn.classList.toggle("active", btn.dataset.tab === tabName);
         });
 
         const isSpeaking = tabName === "speaking";
-        writingView.style.display = isSpeaking ? "none" : "block";
-        speakingView.style.display = isSpeaking ? "block" : "none";
+        writingView?.classList.toggle("hidden", isSpeaking);
+        speakingView?.classList.toggle("hidden", !isSpeaking);
 
-        if (isSpeaking && window.SpeakingPortal) {
+        if (isSpeaking && window.SpeakingPortal && speakingView) {
           const user = detectCurrentUser();
           if (isStaffUser(user)) {
             await window.SpeakingPortal.renderAdminView(speakingView, user);
@@ -132,16 +145,32 @@
         }
       }
 
+      // Nếu app.js chưa định nghĩa switchNav thì dùng fallback này
+      if (typeof window.switchNav !== "function") {
+        window.switchNav = fallbackSwitchTab;
+      }
+
       tabs.forEach((btn) => {
-        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+        btn.addEventListener("click", () => {
+          const tabName = btn.dataset.tab;
+          tabs.forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+          if (typeof window.switchNav === "function") {
+            window.switchNav(tabName);
+          } else {
+            fallbackSwitchTab(tabName);
+          }
+        });
       });
 
-      // Đồng bộ tên hiển thị nếu app.js có cập nhật user sau khi đăng nhập
+      // Đồng bộ tên hiển thị khi app.js phát sự kiện cobinh:user-ready
       window.addEventListener("cobinh:user-ready", (e) => {
         const u = e.detail || detectCurrentUser();
         window.currentUser = u;
-        const box = document.getElementById("user-info");
-        if (box) box.textContent = `${u.full_name || u.email} (${u.role || "student"})`;
+        const badge = document.getElementById("displayNameBadge");
+        if (badge) {
+          const cls = u.class_name ? ` - ${u.class_name}` : "";
+          badge.textContent = `${u.full_name || u.email} (${u.role || "student"}${cls})`;
+        }
       });
     })();
   </script>
