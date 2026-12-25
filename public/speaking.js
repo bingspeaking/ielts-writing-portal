@@ -2,12 +2,14 @@
   const BUCKET = "speaking-audio";
 
   function getSupabase() {
-  if (window.sb && typeof window.sb.from === "function") return window.sb;
-  if (window.supabaseClient && typeof window.supabaseClient.from === "function") return window.supabaseClient;
-  if (window.supabase && typeof window.supabase.from === "function") return window.supabase;
-  return null;
-}
-
+    if (window.sb && typeof window.sb.from === "function") return window.sb;
+    if (window.supabaseClient && typeof window.supabaseClient.from === "function") return window.supabaseClient;
+    if (window.supabase && typeof window.supabase.createClient === "function" && window.SUPABASE_CONFIG?.url && window.SUPABASE_CONFIG?.anonKey) {
+      window.sb = window.supabase.createClient(window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey);
+      return window.sb;
+    }
+    return null;
+  }
   function calcOverall(fc, lr, gra, pr) {
     const vals = [fc, lr, gra, pr].map(Number).filter((n) => !Number.isNaN(n));
     if (vals.length !== 4) return "";
