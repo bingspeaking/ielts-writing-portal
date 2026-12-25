@@ -5,6 +5,9 @@ const JSON_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization"
 };
 
+const GROQ_WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
+const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
+
 const DEFAULT_CHAT_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_WHISPER_MODEL = "whisper-large-v3-turbo";
 
@@ -61,18 +64,22 @@ export async function onRequestPost(context) {
 
     // 1. Whisper gỡ băng
     const whisperForm = new FormData();
-    whisperForm.append("file", audioFile, audioFile.name || "speaking.webm");
+    const fileName =
+      typeof audioFile.name === "string" && audioFile.name.trim()
+        ? audioFile.name.trim()
+        : "speaking.webm";
+    whisperForm.append("file", audioFile, fileName);
     whisperForm.append("model", env.GROQ_WHISPER_MODEL || DEFAULT_WHISPER_MODEL);
     whisperForm.append("language", "en");
 
-    const sttRes = await fetch("[https://api.groq.com/openai/v1/audio/transcriptions](https://api.groq.com/openai/v1/audio/transcriptions)", {
+    const sttRes = await fetch(GROQ_WHISPER_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}` },
       body: whisperForm
     });
     const sttData = await sttRes.json().catch(() => ({}));
     if (!sttRes.ok) {
-      throw new Error(sttData?.error?.message || "Groq Whisper lỗi.");
+      throw new Error(sttData?.error?.message || `Groq Whisper lỗi (${sttRes.status}).`);
     }
 
     const transcript = String(sttData?.text || "").trim();
@@ -108,7 +115,7 @@ export async function onRequestPost(context) {
       .filter(Boolean)
       .join("\n\n");
 
-    const chatRes = await fetch("[https://api.groq.com/openai/v1/chat/completions](https://api.groq.com/openai/v1/chat/completions)", {
+    const chatRes = await fetch(GROQ_CHAT_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -127,7 +134,7 @@ export async function onRequestPost(context) {
 
     const chatData = await chatRes.json().catch(() => ({}));
     if (!chatRes.ok) {
-      throw new Error(chatData?.error?.message || "Groq Chat lỗi.");
+      throw new Error(chatData?.error?.message || `Groq Chat lỗi (${chatRes.status}).`);
     }
 
     const parsed = parseJsonLoose(chatData?.choices?.[0]?.message?.content || "{}");
