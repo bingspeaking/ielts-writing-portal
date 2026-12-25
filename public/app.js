@@ -2,7 +2,7 @@ const sb = window.supabase.createClient(
   window.SUPABASE_CONFIG.url,
   window.SUPABASE_CONFIG.anonKey
 );
-
+window.sb = sb;
 const TASK_SUBTYPES = {
   task1: [
     "Line", "Bar", "Pie", "Table", "Mixed",
