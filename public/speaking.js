@@ -38,23 +38,14 @@
     const msg = String(err?.message || err || "");
     const lower = msg.toLowerCase();
     if (lower.includes("bucket not found")) {
-      return `Bucket "${BUCKET}" chưa tồn tại trên Supabase Storage. Hãy tạo bucket "${BUCKET}" và chạy SQL Policy.`;
+      return `Bucket "${BUCKET}" chưa tồn tại trên Supabase Storage.`;
     }
-    if (
-      lower.includes("row-level security") ||
-      lower.includes("permission denied") ||
-      lower.includes("403") ||
-      lower.includes("unauthorized")
-    ) {
-      return `Bị từ chối quyền trên bucket "${BUCKET}". Hãy kiểm tra Storage RLS policy cho role authenticated.`;
-    }
-    if (lower.includes("payload too large") || lower.includes("exceeded the maximum allowed size")) {
-      return "File ghi âm vượt quá dung lượng cho phép của Supabase Storage. Hãy ghi âm ngắn hơn.";
+    if (lower.includes("row-level security") || lower.includes("permission denied") || lower.includes("403")) {
+      return `Bị từ chối quyền trên bucket "${BUCKET}" (kiểm tra Storage RLS policy).`;
     }
     return msg || "Lỗi tải file ghi âm.";
   }
 
-  // Bộ ghi âm tái sử dụng cho cả Học sinh và Giáo viên
   function createRecorder({ onStop }) {
     let mediaRecorder = null;
     let chunks = [];
@@ -116,16 +107,70 @@
   async function callSpeakingAI({ blob, assignment }) {
     const fd = new FormData();
     fd.append("audio", blob, "speaking.webm");
-    fd.append("part", assignment.part || "part1");
-    fd.append("title", assignment.title || "");
-    fd.append("prompt", assignment.prompt || "");
-    fd.append("hints", assignment.hints || "");
-    fd.append("requirements", assignment.requirements || "");
+    fd.append("part", assignment?.part || "part1");
+    fd.append("title", assignment?.title || "");
+    fd.append("prompt", assignment?.prompt || "");
+    fd.append("hints", assignment?.hints || "");
+    fd.append("requirements", assignment?.requirements || "");
 
     const res = await fetch("/api/grade-speaking", { method: "POST", body: fd });
-    const json = await res.json();
+    const text = await res.text();
+    let json = {};
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(text || "Phản hồi AI không hợp lệ");
+    }
     if (!res.ok) throw new Error(json.error || "Lỗi chấm AI Speaking");
     return json;
+  }
+
+  function buildAttemptStats(subs) {
+    // Nhóm theo assignment_id + student_id, sắp xếp cũ -> mới để tính Lần 1, Lần 2...
+    const grouped = new Map();
+    const sortedAsc = [...(subs || [])].sort(
+      (a, b) => new Date(a.submitted_at || a.created_at || 0) - new Date(b.submitted_at || b.created_at || 0)
+    );
+
+    for (const s of sortedAsc) {
+      const key = `${s.assignment_id || ""}::${s.student_id || s.student_name || ""}`;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(s);
+    }
+
+    const summaryRows = [];
+    for (const [, list] of grouped.entries()) {
+      const first = list[0];
+      const latest = list[list.length - 1];
+      const scores = list
+        .map((x) => Number(x.final_overall ?? x.ai_overall))
+        .filter((n) => !Number.isNaN(n));
+      const best = scores.length ? Math.max(...scores) : null;
+      const avg = scores.length
+        ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
+        : "-";
+
+      summaryRows.push({
+        assignment_id: first.assignment_id,
+        assignment_title: first.speaking_assignments?.title || "Speaking",
+        student_name: first.student_name || first.student_id || "Học sinh",
+        class_name: first.class_name || "-",
+        attempts: list.length,
+        first_score: first.final_overall ?? first.ai_overall ?? "-",
+        best_score: best !== null ? best.toFixed(1) : "-",
+        latest_score: latest.final_overall ?? latest.ai_overall ?? "-",
+        avg_score: avg,
+        history: list.map((item, idx) => ({
+          attempt: idx + 1,
+          id: item.id,
+          status: item.status,
+          score: item.final_overall ?? item.ai_overall ?? "-",
+          submitted_at: item.submitted_at || item.created_at || ""
+        }))
+      });
+    }
+
+    return summaryRows;
   }
 
   window.SpeakingPortal = {
@@ -135,12 +180,14 @@
         container.innerHTML = "<p>Chưa khởi tạo được Supabase client (kiểm tra config.js).</p>";
         return;
       }
+
       container.innerHTML = `
         <div class="spk-wrap">
           <h3>IELTS Speaking — Đề được giao (Part 1 / Part 2 / Part 3)</h3>
           <div id="spk-assignments">Đang tải đề...</div>
           <hr/>
-          <h3>Bài nói đã nộp & Kết quả</h3>
+          <h3>Bài nói đã nộp & Kết quả (nghe lại & tiến bộ qua các lần)</h3>
+          <div id="spk-progress"></div>
           <div id="spk-my-subs">Đang tải...</div>
         </div>
       `;
@@ -158,8 +205,7 @@
       const studentClass = String(user?.class_name || "").trim();
       const assignments = (allAssignments || []).filter((a) => {
         const targets = Array.isArray(a.target_classes) ? a.target_classes : [];
-        if (targets.length === 0) return true;
-        if (!studentClass) return true;
+        if (!targets.length || !studentClass) return true;
         return targets.includes(studentClass);
       });
 
@@ -167,7 +213,7 @@
         assignments
           .map(
             (a) => `
-          <div class="spk-card" data-id="${escapeHtml(a.id)}" style="border:1px solid #ddd;padding:12px;margin:8px 0;border-radius:8px;">
+          <div class="spk-card" data-id="${escapeHtml(a.id)}" style="border:1px solid #ddd;padding:12px;margin:8px 0;border-radius:8px;background:#fff;">
             <strong>[${escapeHtml((a.part || "").toUpperCase())}] ${escapeHtml(a.title)}</strong>
             <p style="white-space:pre-line;">${escapeHtml(a.prompt)}</p>
             ${a.hints ? `<p><em>Gợi ý:</em> ${escapeHtml(a.hints)}</p>` : ""}
@@ -210,7 +256,7 @@
             stopBtn.disabled = false;
             statusEl.textContent = "Đang ghi âm...";
           } catch (e) {
-            statusEl.textContent = "Không mở được micro: " + (e?.message || e);
+            statusEl.textContent = "Lỗi micro: " + (e?.message || e);
           }
         };
 
@@ -269,16 +315,48 @@
         .eq("student_id", user.id)
         .order("submitted_at", { ascending: false });
 
+      const stats = buildAttemptStats(subs || []);
+      const progEl = container.querySelector("#spk-progress");
+      if (stats.length) {
+        progEl.innerHTML = `
+          <div style="overflow-x:auto;margin-bottom:12px;">
+            <table style="width:100%;border-collapse:collapse;background:#fff;">
+              <thead>
+                <tr>
+                  <th>Đề bài</th><th>Số lần</th><th>Lần 1</th><th>Cao nhất</th><th>Mới nhất</th><th>TB</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${stats
+                  .map(
+                    (st) => `
+                  <tr>
+                    <td>${escapeHtml(st.assignment_title)}</td>
+                    <td>${st.attempts}</td>
+                    <td>${escapeHtml(st.first_score)}</td>
+                    <td>${escapeHtml(st.best_score)}</td>
+                    <td>${escapeHtml(st.latest_score)}</td>
+                    <td>${escapeHtml(st.avg_score)}</td>
+                  </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
       const myEl = container.querySelector("#spk-my-subs");
       const rows = await Promise.all(
-        (subs || []).map(async (s) => {
+        (subs || []).map(async (s, idx) => {
+          const attemptNo = (subs || []).length - idx;
           const studentUrl = await getAudioUrl(s.audio_path);
           const teacherUrl =
             s.status === "published" ? await getAudioUrl(s.teacher_audio_path) : "";
           return `
-            <div style="border:1px solid #e5e7eb;padding:12px;margin:8px 0;border-radius:8px;">
-              <strong>${escapeHtml(s.speaking_assignments?.title || "Speaking")}</strong> — Trạng thái: <b>${escapeHtml(s.status)}</b>
-              <div>Bài của bạn: ${studentUrl ? `<audio controls src="${escapeHtml(studentUrl)}"></audio>` : "<em>Không tải được audio</em>"}</div>
+            <div style="border:1px solid #e5e7eb;padding:12px;margin:8px 0;border-radius:8px;background:#fff;">
+              <strong>Lần ${attemptNo} — ${escapeHtml(s.speaking_assignments?.title || "Speaking")}</strong> — Trạng thái: <b>${escapeHtml(s.status)}</b>
+              <div style="margin-top:6px;">Bài của bạn: ${studentUrl ? `<audio controls src="${escapeHtml(studentUrl)}"></audio>` : "<em>Không có audio</em>"}</div>
               ${
                 s.status === "published"
                   ? `
@@ -303,82 +381,116 @@
 
       container.innerHTML = `
         <div class="spk-admin">
-          <h3>Giao đề Speaking (Part 1 / Part 2 / Part 3)</h3>
-          <div style="display:grid;gap:8px;max-width:640px;">
-            <input id="spk-title" placeholder="Tiêu đề đề bài" />
-            <select id="spk-part">
-              <option value="part1">Part 1</option>
-              <option value="part2">Part 2</option>
-              <option value="part3">Part 3</option>
-            </select>
-            <textarea id="spk-prompt" rows="3" placeholder="Câu hỏi / Cue card"></textarea>
-            <textarea id="spk-hints" rows="2" placeholder="Gợi ý ý tưởng / từ vựng"></textarea>
-            <input id="spk-req" placeholder="Yêu cầu (ví dụ: nói 1-2 phút, nêu ví dụ)" />
-            <div>
-              <label for="spk-classes" style="display:block;font-weight:600;margin-bottom:4px;">
-                Lớp áp dụng (giữ Ctrl/Cmd để chọn nhiều lớp, hoặc chọn "Tất cả lớp")
-              </label>
-              <select id="spk-classes" multiple size="4" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;">
-                <option value="">Đang tải danh sách lớp...</option>
-              </select>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-                <button type="button" id="spk-select-all">Chọn tất cả lớp</button>
-                <button type="button" id="spk-clear-classes">Bỏ chọn</button>
-              </div>
-            </div>
-            <button type="button" id="spk-create-btn" class="primary">Giao đề Speaking</button>
+          <div class="tabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button type="button" id="spkTabAssign" class="active">Giao đề & Hàng đợi chấm</button>
+            <button type="button" id="spkTabBank">Kho đề & Giao lại</button>
+            <button type="button" id="spkTabStats">Thống kê đa lần</button>
           </div>
-          <hr/>
-          <h3>Hàng đợi chấm Speaking</h3>
-          <div id="spk-queue">Đang tải...</div>
-          <div id="spk-grader" style="margin-top:16px;"></div>
+
+          <div id="spkPanelAssign">
+            <h3>Giao đề Speaking (Part 1 / Part 2 / Part 3)</h3>
+            <div style="display:grid;gap:8px;max-width:640px;">
+              <input id="spk-title" placeholder="Tiêu đề đề bài" />
+              <select id="spk-part">
+                <option value="part1">Part 1</option>
+                <option value="part2">Part 2</option>
+                <option value="part3">Part 3</option>
+              </select>
+              <textarea id="spk-prompt" rows="3" placeholder="Câu hỏi / Cue card"></textarea>
+              <textarea id="spk-hints" rows="2" placeholder="Gợi ý ý tưởng / từ vựng"></textarea>
+              <input id="spk-req" placeholder="Yêu cầu (ví dụ: nói 1-2 phút, nêu ví dụ)" />
+              <div>
+                <label for="spk-classes" style="display:block;font-weight:600;margin-bottom:4px;">Lớp áp dụng</label>
+                <select id="spk-classes" multiple size="4" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;"></select>
+                <div style="display:flex;gap:8px;margin-top:6px;">
+                  <button type="button" id="spk-select-all">Chọn tất cả lớp</button>
+                  <button type="button" id="spk-clear-classes">Bỏ chọn</button>
+                </div>
+              </div>
+              <button type="button" id="spk-create-btn" class="primary">Giao đề Speaking</button>
+            </div>
+            <hr/>
+            <h3>Hàng đợi chấm Speaking</h3>
+            <div id="spk-queue">Đang tải...</div>
+            <div id="spk-grader" style="margin-top:16px;"></div>
+          </div>
+
+          <div id="spkPanelBank" class="hidden">
+            <h3>Kho đề Speaking đã tạo & Giao lại cho lớp</h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
+              <select id="spk-reassign-classes" multiple size="3" style="min-width:240px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;"></select>
+              <button type="button" id="spk-reassign-btn" class="primary">Giao lại đề đang chọn</button>
+            </div>
+            <div id="spk-bank-list">Đang tải kho đề...</div>
+          </div>
+
+          <div id="spkPanelStats" class="hidden">
+            <h3>Thống kê điểm qua các lần nói của cùng 1 bài</h3>
+            <div style="margin-bottom:10px;">
+              <select id="spk-stats-filter" style="max-width:360px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;">
+                <option value="all">Tất cả đề Speaking</option>
+              </select>
+            </div>
+            <div id="spk-stats-table">Đang tải thống kê...</div>
+          </div>
         </div>
       `;
 
-      const classSelect = container.querySelector("#spk-classes");
-      const { data: classesData, error: classErr } = await sb
-        .from("classes")
-        .select("id, name")
-        .order("name", { ascending: true });
+      // Chuyển tab nội bộ Admin Speaking
+      const panels = {
+        assign: container.querySelector("#spkPanelAssign"),
+        bank: container.querySelector("#spkPanelBank"),
+        stats: container.querySelector("#spkPanelStats")
+      };
+      const tabs = {
+        assign: container.querySelector("#spkTabAssign"),
+        bank: container.querySelector("#spkTabBank"),
+        stats: container.querySelector("#spkTabStats")
+      };
+      const openSubTab = (key) => {
+        Object.keys(panels).forEach((k) => {
+          panels[k].classList.toggle("hidden", k !== key);
+          tabs[k].classList.toggle("active", k === key);
+        });
+      };
+      tabs.assign.onclick = () => openSubTab("assign");
+      tabs.bank.onclick = () => openSubTab("bank");
+      tabs.stats.onclick = () => openSubTab("stats");
 
-      if (classErr) {
-        classSelect.innerHTML = `<option value="">Lỗi tải lớp: ${escapeHtml(classErr.message)}</option>`;
-      } else {
-        const opts = [
-          `<option value="__ALL__">Tất cả lớp</option>`,
-          ...(classesData || []).map((c) => {
-            const name = String(c.name || "").trim();
-            return `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`;
-          })
-        ];
-        classSelect.innerHTML = opts.join("");
-      }
+      // Nạp danh sách lớp
+      const { data: classesData } = await sb.from("classes").select("id, name").order("name");
+      const classOptionsHtml = [
+        `<option value="__ALL__">Tất cả lớp</option>`,
+        ...(classesData || []).map((c) => {
+          const name = String(c.name || "").trim();
+          return `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`;
+        })
+      ].join("");
+
+      const classSelect = container.querySelector("#spk-classes");
+      const reassignSelect = container.querySelector("#spk-reassign-classes");
+      classSelect.innerHTML = classOptionsHtml;
+      reassignSelect.innerHTML = classOptionsHtml;
 
       container.querySelector("#spk-select-all").onclick = () => {
-        Array.from(classSelect.options).forEach((opt) => {
-          opt.selected = opt.value !== "__ALL__";
-        });
+        Array.from(classSelect.options).forEach((o) => (o.selected = o.value !== "__ALL__"));
       };
-
       container.querySelector("#spk-clear-classes").onclick = () => {
-        Array.from(classSelect.options).forEach((opt) => {
-          opt.selected = false;
-        });
+        Array.from(classSelect.options).forEach((o) => (o.selected = false));
       };
 
+      // Tạo đề mới
       container.querySelector("#spk-create-btn").onclick = async () => {
         const title = container.querySelector("#spk-title").value.trim();
         const part = container.querySelector("#spk-part").value;
         const prompt = container.querySelector("#spk-prompt").value.trim();
         const hints = container.querySelector("#spk-hints").value.trim();
         const requirements = container.querySelector("#spk-req").value.trim();
-        const selected = Array.from(classSelect.selectedOptions)
-          .map((o) => o.value)
-          .filter(Boolean);
+        const selected = Array.from(classSelect.selectedOptions).map((o) => o.value).filter(Boolean);
         const classes = selected.includes("__ALL__") ? [] : selected;
 
         if (!title || !prompt) return alert("Nhập đủ Tiêu đề và Đề bài.");
-        if (selected.length === 0) return alert("Chọn ít nhất một lớp hoặc 'Tất cả lớp'.");
+        if (!selected.length) return alert("Chọn ít nhất một lớp hoặc 'Tất cả lớp'.");
 
         const { error } = await sb.from("speaking_assignments").insert({
           title,
@@ -394,6 +506,45 @@
         await this.renderAdminView(container, user);
       };
 
+      // Kho đề & Giao lại
+      const { data: assignments } = await sb
+        .from("speaking_assignments")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      const bankEl = container.querySelector("#spk-bank-list");
+      bankEl.innerHTML =
+        (assignments || [])
+          .map(
+            (a) => `
+          <div style="border:1px solid #e5e7eb;padding:10px;margin:6px 0;border-radius:8px;background:#fff;display:flex;gap:10px;align-items:flex-start;">
+            <input type="radio" name="spkBankPick" value="${escapeHtml(a.id)}" style="width:auto;margin-top:4px;" />
+            <div>
+              <strong>[${escapeHtml((a.part || "").toUpperCase())}] ${escapeHtml(a.title)}</strong>
+              <div class="muted">Lớp đang giao: ${escapeHtml((a.target_classes || []).join(", ") || "Tất cả lớp")}</div>
+              <div style="margin-top:4px;">${escapeHtml(a.prompt || "")}</div>
+            </div>
+          </div>`
+          )
+          .join("") || "<p>Chưa có đề nào.</p>";
+
+      container.querySelector("#spk-reassign-btn").onclick = async () => {
+        const picked = container.querySelector('input[name="spkBankPick"]:checked')?.value;
+        if (!picked) return alert("Hãy chọn 1 đề trong kho đề.");
+        const selected = Array.from(reassignSelect.selectedOptions).map((o) => o.value).filter(Boolean);
+        if (!selected.length) return alert("Hãy chọn lớp để giao lại.");
+        const targetClasses = selected.includes("__ALL__") ? [] : selected;
+
+        const { error } = await sb
+          .from("speaking_assignments")
+          .update({ target_classes: targetClasses })
+          .eq("id", picked);
+        if (error) return alert(error.message);
+        alert("Đã giao lại đề Speaking!");
+        await this.renderAdminView(container, user);
+      };
+
+      // Hàng đợi chấm + Thống kê
       const { data: subs } = await sb
         .from("speaking_submissions")
         .select("*, speaking_assignments(title, part, prompt)")
@@ -404,11 +555,11 @@
         (subs || [])
           .map(
             (s) => `
-          <div style="border:1px solid #ddd;padding:8px;margin:6px 0;border-radius:6px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="border:1px solid #ddd;padding:8px;margin:6px 0;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;">
             <div>
               <b>${escapeHtml(s.student_name || s.student_id)}</b> (${escapeHtml(s.class_name || "-")}) — ${escapeHtml(s.speaking_assignments?.title || "")} [${escapeHtml(s.status)}]
             </div>
-            <button type="button" class="spk-open-grade" data-id="${escapeHtml(s.id)}">Chấm</button>
+            <button type="button" class="spk-open-grade" data-id="${escapeHtml(s.id)}">Chấm / Nghe lại</button>
           </div>`
           )
           .join("") || "<p>Chưa có bài nói nào.</p>";
@@ -423,9 +574,9 @@
           let teacherBlob = null;
 
           graderEl.innerHTML = `
-            <div style="border:2px solid #2563eb;padding:14px;border-radius:8px;">
+            <div style="border:2px solid #2563eb;padding:14px;border-radius:8px;background:#fff;">
               <h4>Chấm bài: ${escapeHtml(sub.student_name)} — ${escapeHtml(sub.speaking_assignments?.title || "")}</h4>
-              <div>Nghe bài học sinh: ${studentAudioUrl ? `<audio controls src="${escapeHtml(studentAudioUrl)}"></audio>` : "<em>Không tải được audio</em>"}</div>
+              <div>Nghe bài học sinh: ${studentAudioUrl ? `<audio controls src="${escapeHtml(studentAudioUrl)}"></audio>` : "<em>Không có audio</em>"}</div>
               <p><b>Transcript AI:</b> ${escapeHtml(sub.ai_transcript || "(chưa có)")}</p>
               <p><b>AI gợi ý:</b> FC ${escapeHtml(sub.ai_fc ?? "-")} | LR ${escapeHtml(sub.ai_lr ?? "-")} | GRA ${escapeHtml(sub.ai_gra ?? "-")} | PR ${escapeHtml(sub.ai_pr ?? "-")} | Overall ${escapeHtml(sub.ai_overall ?? "-")}</p>
               <p>${escapeHtml(sub.ai_feedback || "")}</p>
@@ -443,7 +594,7 @@
                 <div id="t-rec-preview">${existingTeacherUrl ? `<audio controls src="${escapeHtml(existingTeacherUrl)}"></audio>` : ""}</div>
               </div>
               <button type="button" id="g-save">Lưu nháp</button>
-              <button type="button" id="g-publish">Lưu & Publish cho HS</button>
+              <button type="button" id="g-publish" class="primary">Lưu & Publish cho HS</button>
             </div>
           `;
 
@@ -509,6 +660,59 @@
           graderEl.querySelector("#g-publish").onclick = () => saveSub(true);
         };
       });
+
+      // Render bảng thống kê đa lần
+      const statsFilter = container.querySelector("#spk-stats-filter");
+      statsFilter.innerHTML =
+        `<option value="all">Tất cả đề Speaking</option>` +
+        (assignments || [])
+          .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.title)}</option>`)
+          .join("");
+
+      const allStats = buildAttemptStats(subs || []);
+      const statsTableEl = container.querySelector("#spk-stats-table");
+
+      const renderStatsTable = () => {
+        const pickedId = statsFilter.value;
+        const rows = pickedId === "all" ? allStats : allStats.filter((r) => r.assignment_id === pickedId);
+        if (!rows.length) {
+          statsTableEl.innerHTML = "<p>Chưa có dữ liệu thống kê.</p>";
+          return;
+        }
+        statsTableEl.innerHTML = `
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;background:#fff;">
+              <thead>
+                <tr>
+                  <th>Học sinh</th><th>Lớp</th><th>Đề bài</th><th>Số lần</th>
+                  <th>Lần 1</th><th>Cao nhất</th><th>Mới nhất</th><th>TB</th><th>Chi tiết các lần</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows
+                  .map(
+                    (r) => `
+                  <tr>
+                    <td>${escapeHtml(r.student_name)}</td>
+                    <td>${escapeHtml(r.class_name)}</td>
+                    <td>${escapeHtml(r.assignment_title)}</td>
+                    <td>${r.attempts}</td>
+                    <td>${escapeHtml(r.first_score)}</td>
+                    <td>${escapeHtml(r.best_score)}</td>
+                    <td>${escapeHtml(r.latest_score)}</td>
+                    <td>${escapeHtml(r.avg_score)}</td>
+                    <td>${r.history.map((h) => `L${h.attempt}: ${escapeHtml(h.score)} (${escapeHtml(h.status)})`).join(" | ")}</td>
+                  </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      };
+
+      statsFilter.onchange = renderStatsTable;
+      renderStatsTable();
     }
   };
 })();
