@@ -180,6 +180,32 @@ async function registerStudent() {
   setAuthMsg(`Đã gửi đăng ký (${username}). Vui lòng chờ Admin duyệt.`);
 }
 
+async function renderSpeakingTab() {
+  const container = document.getElementById("viewSpeaking") || document.getElementById("speaking-view");
+  if (!container || !currentProfile) return;
+
+  const userPayload = {
+    id: currentProfile.id,
+    email: currentProfile.username ? toVirtualEmail(currentProfile.username) : "",
+    full_name: currentProfile.display_name,
+    role: currentProfile.role,
+    class_name: currentProfile.classes?.name || ""
+  };
+  window.currentUser = userPayload;
+
+  if (!window.SpeakingPortal) {
+    container.innerHTML = "<p>Chưa tải được module Speaking (<code>/speaking.js</code>).</p>";
+    return;
+  }
+
+  const isStaff = ["admin", "moderator", "teacher", "gv"].includes(currentProfile.role);
+  if (isStaff) {
+    await window.SpeakingPortal.renderAdminView(container, userPayload);
+  } else {
+    await window.SpeakingPortal.renderStudentView(container, userPayload);
+  }
+}
+
 async function loadSession() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return;
@@ -192,6 +218,15 @@ async function loadSession() {
   }
 
   currentProfile = profile;
+  window.currentUser = {
+    id: profile.id,
+    email: session.user.email || "",
+    full_name: profile.display_name,
+    role: profile.role,
+    class_name: profile.classes?.name || ""
+  };
+  window.dispatchEvent(new CustomEvent("cobinh:user-ready", { detail: window.currentUser }));
+
   document.getElementById("authSection").classList.add("hidden");
   document.getElementById("appSection").classList.remove("hidden");
   document.getElementById("userBar").classList.remove("hidden");
@@ -203,6 +238,7 @@ async function loadSession() {
 
   document.getElementById("navWriting")?.classList.toggle("hidden", !isStudent);
   document.getElementById("navStats")?.classList.toggle("hidden", !isStudent);
+  document.getElementById("navSpeaking")?.classList.remove("hidden");
   document.getElementById("navStaff")?.classList.toggle("hidden", !isStaff);
   document.getElementById("navQueue")?.classList.toggle("hidden", !isStaff);
   document.getElementById("navBank")?.classList.toggle("hidden", !isStaff);
@@ -227,15 +263,19 @@ async function loadSession() {
   }
 }
 
-function switchNav(view) {
+async function switchNav(view) {
   if (currentProfile && currentProfile.role !== "student" && (view === "writing" || view === "stats")) {
     view = "queue";
   }
-  ["writing", "stats", "staff", "queue", "bank", "results", "admin"].forEach((v) => {
+  ["writing", "stats", "speaking", "staff", "queue", "bank", "results", "admin"].forEach((v) => {
     const cap = v[0].toUpperCase() + v.slice(1);
     document.getElementById("view" + cap)?.classList.toggle("hidden", v !== view);
     document.getElementById("nav" + cap)?.classList.toggle("active", v === view);
   });
+
+  if (view === "speaking") {
+    await renderSpeakingTab();
+  }
 }
 
 function updateWordCount() {
