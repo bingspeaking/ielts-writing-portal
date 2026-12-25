@@ -4,184 +4,415 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cô Bình — IELTS Writing & Speaking Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root {
-      --bg: #f5f7fb;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --primary: #1d4ed8;
-    }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-    }
-    header {
-      background: var(--card);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 20px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .brand { font-weight: 700; font-size: 1.05rem; }
-    .nav-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .tab-btn {
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      padding: 8px 14px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 0.92rem;
-    }
-    .tab-btn.active {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
-      font-weight: 600;
-    }
-    main { max-width: 1120px; margin: 20px auto; padding: 0 16px 48px; }
-    .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 16px;
-    }
-    .user-box { display: flex; gap: 10px; align-items: center; font-size: 0.9rem; color: var(--muted); }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f6f7fb; color: #1f2937; }
+    .topbar { background: #111827; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { font-weight: 700; }
+    .user-bar, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .badge { background: #1f2937; border: 1px solid #374151; padding: 5px 10px; border-radius: 999px; font-size: 13px; }
+    .container { max-width: 1380px; margin: 20px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 16px; }
+    .auth-card { max-width: 520px; margin: 32px auto; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tabs button { padding: 8px 14px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; cursor: pointer; }
+    .tabs button.active { background: #111827; color: #fff; border-color: #111827; }
+    .skill-tabs button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    label { display: block; font-weight: 500; }
+    textarea, input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 6px; font-family: inherit; }
+    textarea { min-height: 100px; line-height: 1.6; font-size: 14px; }
+    #essayInput { min-height: 360px; }
+    button { padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+    button.primary { background: #2563eb; color: #fff; border: none; padding: 9px 14px; }
+    button.success { background: #059669; color: #fff; border: none; padding: 9px 14px; }
+    button.danger, .btn-danger { background: #dc2626; color: #fff; border: none; padding: 7px 12px; }
+    .btn-secondary { background: #374151; color: #fff; border: none; padding: 7px 12px; }
+    .muted { color: #6b7280; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 13px; vertical-align: top; }
+    .essay-box { white-space: pre-line; background: #f9fafb; padding: 14px; border-radius: 8px; border: 1px solid #e5e7eb; line-height: 1.65; }
     .hidden { display: none !important; }
-    button { cursor: pointer; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">Cô Bình — cobinh.com</div>
-    <nav class="nav-tabs" id="main-tabs">
-      <button type="button" id="navWriting" class="tab-btn active" data-tab="writing" onclick="cobinhOpenWriting()">Writing</button>
-      <button type="button" id="navSpeaking" class="tab-btn" data-tab="speaking" onclick="cobinhOpenSpeaking()">Speaking</button>
-          <button type="button" id="navAdmin" class="hidden" onclick="switchNav('admin')"></button>
-    </nav>
-    <div class="user-box" id="userBar">
-      <span id="displayNameBadge">Đang tải phiên...</span>
+  <header class="topbar">
+    <div class="brand">Cô Bình — IELTS Writing & Speaking Portal</div>
+    <div id="userBar" class="user-bar hidden">
+      <span id="displayNameBadge" class="badge"></span>
+      <button type="button" class="btn-secondary" onclick="openPasswordModal()">Đổi mật khẩu</button>
+      <button type="button" class="btn-danger" onclick="signOut()">Đăng xuất</button>
     </div>
   </header>
 
-  <main>
-    <section id="authSection" class="panel">
-      <div id="authMsg"></div>
-      <div id="loginForm"></div>
-      <div id="registerForm" class="hidden"></div>
+  <main class="container">
+    <!-- AUTH -->
+    <section id="authSection" class="card auth-card">
+      <div class="tabs">
+        <button type="button" id="tabLogin" class="active" onclick="switchAuthTab('login')">Đăng nhập</button>
+        <button type="button" id="tabRegister" onclick="switchAuthTab('register')">Đăng ký (Học sinh)</button>
+      </div>
+
+      <div id="loginForm">
+        <label for="loginUsername">Username (không dấu)</label>
+        <input id="loginUsername" type="text" placeholder="VD: Eng_A2_Son hoặc admin_1" autocomplete="username" />
+        <label style="margin-top:10px;" for="loginPassword">Mật khẩu</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" />
+        <button type="button" class="primary" style="margin-top:14px;" onclick="login()">Đăng nhập</button>
+      </div>
+
+      <div id="registerForm" class="hidden">
+        <label for="regClass">Chọn lớp</label>
+        <select id="regClass"></select>
+
+        <label style="margin-top:10px;" for="regFullName">Họ và tên (có dấu tiếng Việt)</label>
+        <input id="regFullName" type="text" placeholder="VD: Nguyễn Văn An" oninput="previewUsername()" />
+        <p class="muted">Username tự tạo (không dấu): <strong id="regUsernamePreview">-</strong></p>
+
+        <label for="regPassword">Mật khẩu</label>
+        <input id="regPassword" type="password" autocomplete="new-password" />
+
+        <label style="margin-top:10px;" for="regPasswordConfirm">Nhập lại mật khẩu</label>
+        <input id="regPasswordConfirm" type="password" autocomplete="new-password" oninput="checkPasswordMatch()" />
+        <small id="regPasswordMatchMsg" style="display:block;margin-top:4px;"></small>
+
+        <button type="button" class="primary" style="margin-top:14px;" onclick="registerStudent()">Gửi yêu cầu đăng ký</button>
+      </div>
+
+      <p id="authMsg" class="muted"></p>
     </section>
 
+    <!-- APP -->
     <section id="appSection" class="hidden">
-      <!-- Tab Writing -->
-      <section id="viewWriting" class="panel" data-tab-panel="writing">
-        <div id="app">Đang tải Writing Portal...</div>
-      </section>
+      <!-- Chuyển kỹ năng: Writing / Speaking -->
+      <div class="tabs skill-tabs card" style="padding:12px 18px;">
+        <button type="button" id="skillTabWriting" class="active" onclick="switchSkillTab('writing')">Writing</button>
+        <button type="button" id="skillTabSpeaking" onclick="switchSkillTab('speaking')">Speaking</button>
+      </div>
 
-      <!-- Tab Speaking -->
-      <section id="viewSpeaking" class="panel hidden" data-tab-panel="speaking">
-        Đang tải Speaking Portal...
-      </section>
+      <!-- KHU VỰC WRITING GỐC -->
+      <div id="writingPortalWrap">
+        <div class="tabs card">
+          <button type="button" id="navWriting" class="active" onclick="switchNav('writing')">Làm bài Writing</button>
+          <button type="button" id="navStats" onclick="switchNav('stats')">Thống kê &amp; Kết quả</button>
+          <button type="button" id="navStaff" class="hidden" onclick="switchNav('staff')">Giao đề</button>
+          <button type="button" id="navQueue" class="hidden" onclick="switchNav('queue')">Hàng đợi chấm</button>
+          <button type="button" id="navBank" class="hidden" onclick="switchNav('bank')">Kho đề &amp; Giao lại</button>
+          <button type="button" id="navResults" class="hidden" onclick="switchNav('results')">Thống kê theo đề</button>
+          <button type="button" id="navAdmin" class="hidden" onclick="switchNav('admin')">Quản trị Admin</button>
+        </div>
 
-      <!-- Các section phụ để app.js cũ không lỗi null -->
-      <section id="viewStats" class="hidden"></section>
-      <section id="viewStaff" class="hidden"></section>
-      <section id="viewQueue" class="hidden"></section>
-      <section id="viewBank" class="hidden"></section>
-      <section id="viewResults" class="hidden"></section>
-      <section id="viewAdmin" class="hidden"><table><tbody id="profilesTable"></tbody></table></section>
+        <!-- STUDENT: WRITING -->
+        <div id="viewWriting" class="split">
+          <div class="card">
+            <label for="assignmentSelect">Chọn đề được giao</label>
+            <select id="assignmentSelect" onchange="loadSelectedAssignment()"></select>
+            <h3 id="assignTitle" style="margin-top:14px;"></h3>
+            <p id="assignPrompt" style="white-space:pre-line;"></p>
+            <img id="assignImage" class="hidden" alt="Hình minh họa đề bài" style="max-width:100%;max-height:360px;border-radius:8px;margin-top:10px;border:1px solid #e5e7eb;" />
+            <p class="muted" style="margin-top:10px;"><strong>Gợi ý:</strong> <span id="assignHints"></span></p>
+            <p class="muted"><strong>Yêu cầu:</strong> <span id="assignReq"></span></p>
+            <hr style="margin:14px 0;border:none;border-top:1px solid #e5e7eb;" />
+            <h4>Thống kê ẩn danh của lớp</h4>
+            <div id="classStatsBox" class="muted">Đang tải...</div>
+          </div>
+
+          <div class="card">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+              <div>Số từ: <strong id="wordCount">0</strong> | Thời gian: <strong id="writingClock">0p 0s</strong></div>
+              <div class="muted">Chuyển tab: <strong id="tabCount">0</strong> lần (<strong id="tabSeconds">0</strong>s)</div>
+            </div>
+            <textarea id="essayInput" rows="18" placeholder="Nhập bài viết IELTS của bạn tại đây..." oninput="updateWordCount()"></textarea>
+            <div class="row" style="margin-top:12px;">
+              <button type="button" class="primary" onclick="saveSubmission('draft')">Lưu nháp</button>
+              <button type="button" class="success" onclick="saveSubmission('submitted')">Nộp bài</button>
+              <span id="subStatus" class="muted"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- STUDENT: STATS & REVIEW OWN ESSAY -->
+        <div id="viewStats" class="card hidden">
+          <h3>Kết quả của bạn (chỉ hiện bài đã Publish)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Đề bài</th><th>TR</th><th>CC</th><th>LR</th><th>GRA</th><th>Overall</th><th>Trạng thái</th><th>Xem lại</th>
+              </tr>
+            </thead>
+            <tbody id="recentTable"></tbody>
+          </table>
+
+          <div id="studentReviewPanel" class="card hidden" style="margin-top:18px;background:#f9fafb;">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+              <h4 id="studentReviewTitle" style="margin:0;">Chi tiết bài làm &amp; nhận xét</h4>
+              <button type="button" onclick="closeStudentReview()">Đóng</button>
+            </div>
+            <p id="studentReviewMeta" class="muted"></p>
+            <div class="split">
+              <div>
+                <label>Bài viết của bạn</label>
+                <div id="studentReviewEssay" class="essay-box"></div>
+              </div>
+              <div>
+                <label>Nhận xét của giáo viên</label>
+                <div id="studentReviewFeedback" class="essay-box" style="margin-bottom:10px;"></div>
+                <label>Bài nâng cấp (final)</label>
+                <div id="studentReviewUpgraded" class="essay-box" style="margin-bottom:10px;"></div>
+                <label>Bài mẫu tham khảo</label>
+                <div id="studentReviewSample" class="essay-box"></div>
+              </div>
+            </div>
+          </div>
+
+          <h4 style="margin-top:18px;">Nhận xét &amp; bài nâng cấp mới nhất</h4>
+          <div id="publishedFeedbackBox" class="muted">Chưa có bài được publish.</div>
+        </div>
+
+        <!-- STAFF: ASSIGN -->
+        <div id="viewStaff" class="card hidden">
+          <h3>Giao đề Writing theo lớp</h3>
+          <div class="split">
+            <div>
+              <label for="newTaskType">Loại bài</label>
+              <select id="newTaskType" onchange="populateSubtypeSelect(); toggleTask1ImageField();">
+                <option value="task1">Task 1</option>
+                <option value="task2">Task 2</option>
+              </select>
+
+              <label style="margin-top:10px;" for="newSubtype">Dạng bài chi tiết</label>
+              <select id="newSubtype"></select>
+
+              <div id="task1ImageBox" style="margin-top:10px;">
+                <label for="newImageFile">Ảnh minh họa Task 1 (Line / Bar / Pie / Table / Map / Process...)</label>
+                <input id="newImageFile" type="file" accept="image/*" onchange="previewAssignmentImage()" />
+                <img id="newImagePreview" class="hidden" alt="Xem trước ảnh" style="max-width:100%;max-height:220px;border-radius:8px;margin-top:8px;border:1px solid #e5e7eb;" />
+              </div>
+
+              <label style="margin-top:10px;" for="newTitle">Tiêu đề</label>
+              <input id="newTitle" type="text" placeholder="VD: Process - Solar Drinking Water" />
+
+              <label style="margin-top:10px;" for="newPrompt">Đề bài</label>
+              <textarea id="newPrompt" rows="5"></textarea>
+            </div>
+
+            <div>
+              <label for="newHints">Gợi ý</label>
+              <textarea id="newHints" rows="3"></textarea>
+
+              <label style="margin-top:10px;" for="newReq">Yêu cầu</label>
+              <textarea id="newReq" rows="3"></textarea>
+
+              <label style="margin-top:10px;" for="newClasses">Giao cho các lớp (giữ Ctrl/Cmd để chọn nhiều)</label>
+              <select id="newClasses" multiple size="5"></select>
+
+              <button type="button" class="primary" style="margin-top:12px;" onclick="createAssignment()">Lưu &amp; Giao bài</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAFF: GRADING QUEUE & AI ASSIST -->
+        <div id="viewQueue" class="card hidden">
+          <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+            <h3>Hàng đợi bài chờ chấm &amp; phân công</h3>
+            <div class="row">
+              <select id="queueFilterStatus" onchange="loadGradingQueue()">
+                <option value="active">Chờ chấm &amp; Đang chấm</option>
+                <option value="submitted">submitted</option>
+                <option value="grading">grading</option>
+                <option value="draft">draft</option>
+                <option value="published">published</option>
+              </select>
+              <button type="button" onclick="loadGradingQueue()">Làm mới</button>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Học sinh</th><th>Lớp</th><th>Đề bài</th><th>Lần</th>
+                <th>Thời gian viết</th><th>Số từ</th><th>Chuyển tab</th>
+                <th>Phân công chấm</th><th>Trạng thái</th><th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="queueTable"></tbody>
+          </table>
+
+          <div id="graderPanel" class="card hidden" style="margin-top:16px;background:#f9fafb;">
+            <div class="row" style="justify-content:space-between;">
+              <h4 id="graderTitle" style="margin:0;">Chấm bài</h4>
+              <div class="row">
+                <button type="button" class="primary" onclick="runAiAutoGrade(true)">AI chấm lại</button>
+                <span id="aiGradeStatus" class="muted"></span>
+              </div>
+            </div>
+            <p id="graderMeta" class="muted"></p>
+
+            <div class="split">
+              <div>
+                <label>Bài gốc &amp; Highlight lỗi (chính tả / ngữ pháp / collocation)</label>
+                <div id="graderEssay" class="essay-box" style="margin-bottom:10px;"></div>
+                <label>Danh sách lỗi chi tiết</label>
+                <div id="aiErrorList" class="essay-box" style="background:#fff;max-height:240px;overflow:auto;"></div>
+              </div>
+              <div>
+                <div class="split">
+                  <div><label>TR</label><input id="gradeTR" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+                  <div><label>CC</label><input id="gradeCC" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+                  <div><label>LR</label><input id="gradeLR" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+                  <div><label>GRA</label><input id="gradeGRA" type="number" step="0.5" min="0" max="9" oninput="calcOverallInput()" /></div>
+                </div>
+                <p class="muted" style="margin-top:8px;">Overall tự tính: <strong id="gradeOverallPreview">-</strong></p>
+
+                <label style="margin-top:8px;">Nhận xét của giáo viên (AI chấm sẵn, cô sửa lại)</label>
+                <textarea id="gradeFeedback" rows="3"></textarea>
+
+                <label style="margin-top:8px;">Bài nâng cấp (final gửi học sinh)</label>
+                <textarea id="gradeUpgraded" rows="4"></textarea>
+
+                <label style="margin-top:8px;">Đề xuất bài mẫu (Band 8.0+)</label>
+                <textarea id="gradeSample" rows="4"></textarea>
+              </div>
+            </div>
+
+            <div class="row" style="margin-top:12px;">
+              <button type="button" class="primary" onclick="saveGrade(false)">Lưu nháp chấm</button>
+              <button type="button" class="success" onclick="saveGrade(true)">Lưu &amp; Publish</button>
+              <button type="button" onclick="closeGrader()">Đóng</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAFF: BANK & REASSIGN -->
+        <div id="viewBank" class="card hidden">
+          <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+            <h3>Kho đề đã giao (Task 1 / Task 2)</h3>
+            <div class="row">
+              <select id="bankTaskFilter" onchange="syncBankSubtypeFilter(); renderAssignmentBank();">
+                <option value="all">Tất cả Task</option>
+                <option value="task1">Task 1</option>
+                <option value="task2">Task 2</option>
+              </select>
+              <select id="bankSubtypeFilter" onchange="renderAssignmentBank()">
+                <option value="all">Tất cả dạng</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card" style="background:#f9fafb;margin-bottom:14px;">
+            <label>Giao lại đề đang chọn cho lớp khác (giữ Ctrl/Cmd để chọn nhiều)</label>
+            <div class="row">
+              <select id="reassignClasses" multiple size="3" style="max-width:320px;"></select>
+              <button type="button" class="primary" onclick="reassignSelectedAssignment()">Giao lại đề</button>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Chọn</th><th>Task</th><th>Dạng bài</th><th>Tiêu đề</th><th>Lớp đã giao</th><th>Ngày tạo</th>
+              </tr>
+            </thead>
+            <tbody id="bankTable"></tbody>
+          </table>
+        </div>
+
+        <!-- STAFF: RESULTS BY ASSIGNMENT & CLASS + REVIEW -->
+        <div id="viewResults" class="card hidden">
+          <h3>Thống kê tất cả học sinh theo đề &amp; chia theo lớp</h3>
+          <div class="row" style="margin-bottom:12px;">
+            <select id="resultsAssignmentSelect" onchange="loadAssignmentResults()" style="max-width:440px;"></select>
+            <select id="resultsClassFilter" onchange="loadAssignmentResults()" style="max-width:220px;">
+              <option value="all">Tất cả lớp</option>
+            </select>
+          </div>
+          <div id="resultsSummary" class="muted" style="margin-bottom:12px;"></div>
+          <table>
+            <thead>
+              <tr>
+                <th>Lớp</th><th>Học sinh</th><th>Lần</th><th>Điểm (Overall)</th>
+                <th>TR / CC / LR / GRA</th><th>Số từ</th><th>Thời gian viết</th>
+                <th>Lần 1 (Ngày &amp; Điểm)</th><th>Trạng thái</th><th>Xem bài &amp; chấm</th>
+              </tr>
+            </thead>
+            <tbody id="resultsTable"></tbody>
+          </table>
+
+          <div id="staffReviewPanel" class="card hidden" style="margin-top:16px;background:#f9fafb;">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+              <h4 id="staffReviewTitle" style="margin:0;">Bài làm &amp; phần đã chấm</h4>
+              <button type="button" onclick="closeStaffReview()">Đóng</button>
+            </div>
+            <p id="staffReviewMeta" class="muted"></p>
+            <div class="split">
+              <div>
+                <label>Bài học sinh đã làm &amp; Highlight lỗi</label>
+                <div id="staffReviewEssay" class="essay-box"></div>
+              </div>
+              <div>
+                <label>Điểm &amp; nhận xét đã chấm</label>
+                <div id="staffReviewGrade" class="essay-box" style="margin-bottom:10px;"></div>
+                <label>Bài nâng cấp (final)</label>
+                <div id="staffReviewUpgraded" class="essay-box" style="margin-bottom:10px;"></div>
+                <label>Bài mẫu đề xuất</label>
+                <div id="staffReviewSample" class="essay-box"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ADMIN -->
+        <div id="viewAdmin" class="card hidden">
+          <h3>Quản lý lớp &amp; duyệt tài khoản</h3>
+          <div class="row" style="margin-bottom:14px;">
+            <input id="newClassName" type="text" placeholder="Tên lớp mới, VD: IELTS K10-5" style="max-width:260px;" />
+            <button type="button" class="primary" onclick="addClass()">Thêm lớp</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th><th>Họ tên</th><th>Role</th><th>Lớp</th><th>Trạng thái</th><th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="profilesTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- KHU VỰC SPEAKING -->
+      <div id="speakingPortalWrap" class="card hidden">
+        <div id="speaking-view">Đang tải Speaking Portal...</div>
+      </div>
     </section>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/config.js"></script>
-  <script src="/app.js"></script>
-  <script src="/speaking.js"></script>
-
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+  <script src="./speaking.js"></script>
   <script>
-    (function () {
-      const btnWriting = document.getElementById("navWriting");
-      const btnSpeaking = document.getElementById("navSpeaking");
-      const viewWriting = document.getElementById("viewWriting");
-      const viewSpeaking = document.getElementById("viewSpeaking");
+    if (typeof sb !== "undefined") window.sb = sb;
 
-      function getUser() {
-        return (
-          window.currentUser || {
-            id: "admin",
-            email: "",
-            full_name: "Cô Bình",
-            role: "admin",
-            class_name: ""
-          }
-        );
-      }
+    async function switchSkillTab(skill) {
+      const isSpeaking = skill === "speaking";
+      document.getElementById("skillTabWriting")?.classList.toggle("active", !isSpeaking);
+      document.getElementById("skillTabSpeaking")?.classList.toggle("active", isSpeaking);
+      document.getElementById("writingPortalWrap")?.classList.toggle("hidden", isSpeaking);
+      document.getElementById("speakingPortalWrap")?.classList.toggle("hidden", !isSpeaking);
 
-      function setActiveTab(tab) {
-        btnWriting?.classList.toggle("active", tab === "writing");
-        btnSpeaking?.classList.toggle("active", tab === "speaking");
-        viewWriting?.classList.toggle("hidden", tab !== "writing");
-        viewSpeaking?.classList.toggle("hidden", tab !== "speaking");
-      }
-
-      window.cobinhOpenWriting = function () {
-        setActiveTab("writing");
-      };
-
-      window.cobinhOpenSpeaking = async function () {
-        setActiveTab("speaking");
-        if (!window.SpeakingPortal || !viewSpeaking) return;
-        const user = getUser();
+      if (isSpeaking && window.SpeakingPortal) {
+        const container = document.getElementById("speaking-view");
+        const u = window.currentUser || { id: "", role: "student", full_name: "" };
         const isStaff = ["admin", "moderator", "teacher", "gv", "staff"].includes(
-          String(user.role || "").toLowerCase()
+          String(u.role || "").toLowerCase()
         );
         if (isStaff) {
-          await window.SpeakingPortal.renderAdminView(viewSpeaking, user);
+          await window.SpeakingPortal.renderAdminView(container, u);
         } else {
-          await window.SpeakingPortal.renderStudentView(viewSpeaking, user);
+          await window.SpeakingPortal.renderStudentView(container, u);
         }
-      };
-
-      // Chống việc app.js ẩn mất nút Writing hoặc đẩy sang viewQueue rỗng
-      const origSwitchNav = window.switchNav;
-      window.switchNav = function (view) {
-        if (view === "speaking") {
-          window.cobinhOpenSpeaking();
-          return;
-        }
-        setActiveTab("writing");
-        if (typeof origSwitchNav === "function") {
-          try {
-            origSwitchNav(view === "queue" ? "writing" : view);
-          } catch (_) {}
-        }
-        btnWriting?.classList.remove("hidden");
-        btnSpeaking?.classList.remove("hidden");
-      };
-
-      window.addEventListener("cobinh:user-ready", (e) => {
-        const u = e.detail || getUser();
-        window.currentUser = u;
-        btnWriting?.classList.remove("hidden");
-        btnSpeaking?.classList.remove("hidden");
-        const badge = document.getElementById("displayNameBadge");
-        if (badge) {
-          const cls = u.class_name ? ` - ${u.class_name}` : "";
-          badge.textContent = `${u.full_name || u.email} (${u.role || "student"}${cls})`;
-        }
-      });
-    })();
+      }
+    }
   </script>
 </body>
 </html>
