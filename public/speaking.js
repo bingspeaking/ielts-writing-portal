@@ -717,6 +717,3 @@
     }
   };
 })();
-```[cite: 12]
-
-Sau khi Commit và Cloudflare deploy xong, cô bấm **`Ctrl + F5`** kiểm tra lại cả 3 tab trong Admin Speaking và luồng ghi âm/nộp bài của học sinh nhé.
