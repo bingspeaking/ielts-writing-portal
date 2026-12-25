@@ -38,7 +38,7 @@ async function gradeWithGroq(env, payload) {
     throw new Error("Thiếu GROQ_API_KEY trong Runtime variables and secrets.");
   }
 
-  const model = env.GROQ_MODEL || "llama-3.3-70b-versatile";
+  const model = env.GROQ_MODEL || "openai/gpt-oss-120b";
   const { systemInstruction, userPrompt } = buildPrompts(payload);
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
