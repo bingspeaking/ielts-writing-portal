@@ -71,7 +71,7 @@ async function callGroqChat(env, { systemInstruction, userPrompt, temperature = 
 
   const model = env.GROQ_MODEL || DEFAULT_CHAT_MODEL;
 
-  const res = await fetch("[https://api.groq.com/openai/v1/chat/completions](https://api.groq.com/openai/v1/chat/completions)", {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -143,7 +143,7 @@ async function transcribeWithGroq(env, audioFile) {
   form.append("model", env.GROQ_WHISPER_MODEL || DEFAULT_WHISPER_MODEL);
   form.append("language", "en");
 
-  const res = await fetch("[https://api.groq.com/openai/v1/audio/transcriptions](https://api.groq.com/openai/v1/audio/transcriptions)", {
+  const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`
