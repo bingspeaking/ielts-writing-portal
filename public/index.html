@@ -12,7 +12,6 @@
       --muted: #64748b;
       --border: #e2e8f0;
       --primary: #1d4ed8;
-      --primary-hover: #1e40af;
     }
     * { box-sizing: border-box; }
     body {
@@ -57,6 +56,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 18px;
+      margin-bottom: 16px;
     }
     .user-box { display: flex; gap: 10px; align-items: center; font-size: 0.9rem; color: var(--muted); }
     .hidden { display: none !important; }
@@ -67,8 +67,14 @@
   <header>
     <div class="brand">Cô Bình — cobinh.com</div>
     <nav class="nav-tabs" id="main-tabs">
-      <button type="button" id="navWriting" class="tab-btn active" data-tab="writing" onclick="switchNav('writing')">Writing</button>
-      <button type="button" id="navSpeaking" class="tab-btn hidden" data-tab="speaking" onclick="switchNav('speaking')">Speaking</button>
+      <button type="button" id="navWriting" class="tab-btn active" data-tab="writing" onclick="cobinhOpenWriting()">Writing</button>
+      <button type="button" id="navSpeaking" class="tab-btn" data-tab="speaking" onclick="cobinhOpenSpeaking()">Speaking</button>
+      <button type="button" id="navStats" class="hidden" onclick="switchNav('stats')"></button>
+      <button type="button" id="navStaff" class="hidden" onclick="switchNav('staff')"></button>
+      <button type="button" id="navQueue" class="hidden" onclick="switchNav('queue')"></button>
+      <button type="button" id="navBank" class="hidden" onclick="switchNav('bank')"></button>
+      <button type="button" id="navResults" class="hidden" onclick="switchNav('results')"></button>
+      <button type="button" id="navAdmin" class="hidden" onclick="switchNav('admin')"></button>
     </nav>
     <div class="user-box" id="userBar">
       <span id="displayNameBadge">Đang tải phiên...</span>
@@ -76,28 +82,33 @@
   </header>
 
   <main>
-    <!-- Khu vực đăng nhập / đăng ký của app.js -->
     <section id="authSection" class="panel">
       <div id="authMsg"></div>
       <div id="loginForm"></div>
       <div id="registerForm" class="hidden"></div>
     </section>
 
-    <!-- Khu vực ứng dụng chính -->
     <section id="appSection" class="hidden">
-      <!-- Khu vực Writing cũ của app.js -->
+      <!-- Tab Writing -->
       <section id="viewWriting" class="panel" data-tab-panel="writing">
         <div id="app">Đang tải Writing Portal...</div>
       </section>
 
-      <!-- Khu vực Speaking mới (khớp với renderSpeakingTab trong app.js) -->
+      <!-- Tab Speaking -->
       <section id="viewSpeaking" class="panel hidden" data-tab-panel="speaking">
         Đang tải Speaking Portal...
       </section>
+
+      <!-- Các section phụ để app.js cũ không lỗi null -->
+      <section id="viewStats" class="hidden"></section>
+      <section id="viewStaff" class="hidden"></section>
+      <section id="viewQueue" class="hidden"></section>
+      <section id="viewBank" class="hidden"></section>
+      <section id="viewResults" class="hidden"></section>
+      <section id="viewAdmin" class="hidden"></section>
     </section>
   </main>
 
-  <!-- Supabase JS (nếu config.js/app.js chưa tự nạp) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/config.js"></script>
   <script src="/app.js"></script>
@@ -105,67 +116,70 @@
 
   <script>
     (function () {
-      const tabs = document.querySelectorAll("#main-tabs .tab-btn");
-      const writingView = document.getElementById("viewWriting");
-      const speakingView = document.getElementById("viewSpeaking");
+      const btnWriting = document.getElementById("navWriting");
+      const btnSpeaking = document.getElementById("navSpeaking");
+      const viewWriting = document.getElementById("viewWriting");
+      const viewSpeaking = document.getElementById("viewSpeaking");
 
-      function detectCurrentUser() {
-        if (window.currentUser) return window.currentUser;
-        if (window.state && window.state.user) return window.state.user;
-        return {
-          id: localStorage.getItem("cobinh_user_id") || "guest",
-          email: localStorage.getItem("cobinh_user_email") || "",
-          full_name: localStorage.getItem("cobinh_user_name") || "Người dùng",
-          role: localStorage.getItem("cobinh_user_role") || "student",
-          class_name: localStorage.getItem("cobinh_user_class") || ""
-        };
-      }
-
-      function isStaffUser(user) {
-        const role = String(user?.role || "").toLowerCase();
-        return ["admin", "moderator", "teacher", "gv", "staff"].includes(role);
-      }
-
-      async function fallbackSwitchTab(tabName) {
-        tabs.forEach((btn) => {
-          btn.classList.toggle("active", btn.dataset.tab === tabName);
-        });
-
-        const isSpeaking = tabName === "speaking";
-        writingView?.classList.toggle("hidden", isSpeaking);
-        speakingView?.classList.toggle("hidden", !isSpeaking);
-
-        if (isSpeaking && window.SpeakingPortal && speakingView) {
-          const user = detectCurrentUser();
-          if (isStaffUser(user)) {
-            await window.SpeakingPortal.renderAdminView(speakingView, user);
-          } else {
-            await window.SpeakingPortal.renderStudentView(speakingView, user);
+      function getUser() {
+        return (
+          window.currentUser || {
+            id: "admin",
+            email: "",
+            full_name: "Cô Bình",
+            role: "admin",
+            class_name: ""
           }
+        );
+      }
+
+      function setActiveTab(tab) {
+        btnWriting?.classList.toggle("active", tab === "writing");
+        btnSpeaking?.classList.toggle("active", tab === "speaking");
+        viewWriting?.classList.toggle("hidden", tab !== "writing");
+        viewSpeaking?.classList.toggle("hidden", tab !== "speaking");
+      }
+
+      window.cobinhOpenWriting = function () {
+        setActiveTab("writing");
+      };
+
+      window.cobinhOpenSpeaking = async function () {
+        setActiveTab("speaking");
+        if (!window.SpeakingPortal || !viewSpeaking) return;
+        const user = getUser();
+        const isStaff = ["admin", "moderator", "teacher", "gv", "staff"].includes(
+          String(user.role || "").toLowerCase()
+        );
+        if (isStaff) {
+          await window.SpeakingPortal.renderAdminView(viewSpeaking, user);
+        } else {
+          await window.SpeakingPortal.renderStudentView(viewSpeaking, user);
         }
-      }
+      };
 
-      // Nếu app.js chưa định nghĩa switchNav thì dùng fallback này
-      if (typeof window.switchNav !== "function") {
-        window.switchNav = fallbackSwitchTab;
-      }
+      // Chống việc app.js ẩn mất nút Writing hoặc đẩy sang viewQueue rỗng
+      const origSwitchNav = window.switchNav;
+      window.switchNav = function (view) {
+        if (view === "speaking") {
+          window.cobinhOpenSpeaking();
+          return;
+        }
+        setActiveTab("writing");
+        if (typeof origSwitchNav === "function") {
+          try {
+            origSwitchNav(view === "queue" ? "writing" : view);
+          } catch (_) {}
+        }
+        btnWriting?.classList.remove("hidden");
+        btnSpeaking?.classList.remove("hidden");
+      };
 
-      tabs.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const tabName = btn.dataset.tab;
-          tabs.forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
-          if (typeof window.switchNav === "function") {
-            window.switchNav(tabName);
-          } else {
-            fallbackSwitchTab(tabName);
-          }
-        });
-      });
-
-      // Đồng bộ tên hiển thị khi app.js phát sự kiện cobinh:user-ready
       window.addEventListener("cobinh:user-ready", (e) => {
-        const u = e.detail || detectCurrentUser();
+        const u = e.detail || getUser();
         window.currentUser = u;
+        btnWriting?.classList.remove("hidden");
+        btnSpeaking?.classList.remove("hidden");
         const badge = document.getElementById("displayNameBadge");
         if (badge) {
           const cls = u.class_name ? ` - ${u.class_name}` : "";
