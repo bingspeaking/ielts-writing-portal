@@ -57,6 +57,61 @@ function formatDuration(sec) {
   return `${Math.floor(s / 60)}p ${s % 60}s`;
 }
 
+function lockEssayCopyPaste() {
+  const el = document.getElementById("essayInput");
+  if (!el || el.dataset.cpLocked === "1") return;
+  el.dataset.cpLocked = "1";
+
+  let warnEl = document.getElementById("cpWarning");
+  if (!warnEl) {
+    warnEl = document.createElement("div");
+    warnEl.id = "cpWarning";
+    warnEl.style.cssText = "color:#dc2626;font-size:13px;margin-top:4px;min-height:18px;font-weight:500;";
+    el.insertAdjacentElement("afterend", warnEl);
+  }
+
+  let timer = null;
+  const showWarn = (msg) => {
+    warnEl.textContent = msg;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      warnEl.textContent = "";
+    }, 3000);
+  };
+
+  el.addEventListener("paste", (e) => {
+    e.preventDefault();
+    showWarn("Không được phép dán (Paste) văn bản vào bài viết!");
+  });
+
+  el.addEventListener("copy", (e) => {
+    e.preventDefault();
+    showWarn("Không được phép sao chép (Copy) trong bài viết!");
+  });
+
+  el.addEventListener("cut", (e) => {
+    e.preventDefault();
+    showWarn("Không được phép cắt (Cut) văn bản!");
+  });
+
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    showWarn("Không được phép kéo thả văn bản vào ô bài viết!");
+  });
+
+  el.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+  });
+
+  el.addEventListener("keydown", (e) => {
+    const key = (e.key || "").toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (key === "v" || key === "c" || key === "x")) {
+      e.preventDefault();
+      showWarn("Không được dùng phím tắt Copy/Paste trong bài làm!");
+    }
+  });
+}
+
 function previewUsername() {
   const regSel = document.getElementById("regClass");
   const cls = regSel && regSel.value ? regSel.selectedOptions[0]?.textContent || "" : "";
@@ -248,6 +303,7 @@ async function loadSession() {
   await loadAssignments();
 
   if (isStudent) {
+    lockEssayCopyPaste();
     switchNav("writing");
     await loadRecentStats();
   } else {
@@ -870,6 +926,7 @@ document.getElementById("regPassword")?.addEventListener("input", checkPasswordM
 populateSubtypeSelect();
 toggleTask1ImageField();
 syncBankSubtypeFilter();
+lockEssayCopyPaste();
 
 initClasses();
 loadSession();
